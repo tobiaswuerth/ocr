@@ -5,6 +5,9 @@
 `uv run --locked --only-group gate nox` runs every check; CI runs the same sessions (`.github/workflows/ci.yml`)
 and its one required check, `gate`, passes only when all of them did.
 
+`main` takes changes only through pull requests, and only once `gate` has passed on a branch that is up to date
+with `main` (a ruleset in the repository's settings): what merges is what was tested.
+
 - `lint`: pre-commit on every file: ruff (every rule) and ruff format, prettier, Biome (every rule group) for the dashboard's page, gitleaks, codespell, actionlint, zizmor, validate-pyproject, the workflows' schemas; module and class size, immutable module values, dead code and duplicated functions (`tools/`); the generated font; import-linter's architecture contracts.
 - `types`: basedpyright in its strictest mode over code, tests and tools, for Linux, macOS and Windows at the oldest and newest Python.
 - `tests-3.12` to `tests-3.15`: every test in parallel, each with a time limit, warnings as errors, 100% line and branch coverage.
@@ -60,5 +63,5 @@ would have cost 5 s more than it saved; for a book of a few hundred pages it sav
 
 1. Once, on PyPI: add a trusted publisher for this repository, workflow `release.yml`, environment `pypi`.
 2. Raise `version` in `pyproject.toml` and move the changelog's entries under `## [X.Y.Z] - YYYY-MM-DD`.
-3. Merge to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
+3. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
    publishes them to PyPI and makes a tagged GitHub release with the changelog's section as its notes.
