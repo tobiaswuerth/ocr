@@ -1,14 +1,15 @@
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ocrlayer.app.desk import Desk
-from ocrlayer.app.discovery import UNLISTED, Candidate, Problem, discovered
+from ocrlayer.app.discovery import MISSING, UNLISTED, Candidate, Problem, discovered
 from ocrlayer.app.events import Cancelled, Event, Failed, Finished, Found, Loaded, Loading, Skipped, Submitted
-from ocrlayer.app.inbox import Cancel, Inbox, Submit, Use
+from ocrlayer.app.inbox import Cancel, Inbox, Submit, Tell, Use
 from ocrlayer.app.intake import QUEUED, Intake
 from ocrlayer.app.lazy import LazyReader
 from ocrlayer.core.settings import Settings
-from tests.fakes import FakeReader
+from tests.fakes import FakeReader, ListPages
 from tests.pdfs import scanned
 
 BOOK = Path("/shelf/book.pdf")
@@ -62,7 +63,9 @@ def test_commands_come_out_in_order_and_runs_count_up() -> None:
     inbox.cancel(1)
     inbox.use("cpu")
     taken = [inbox.take(0) for _ in range(5)]
-    assert taken == [Submit(1, (BOOK,)), Submit(2, ()), Cancel(1), Use("cpu"), None]
+    inbox.tell(Loading("m"))
+    taken.append(inbox.take(0))
+    assert taken == [Submit(1, (BOOK,)), Submit(2, ()), Cancel(1), Use("cpu"), None, Tell(Loading("m"))]
     assert inbox.take(0.01) is None
 
 
@@ -118,7 +121,7 @@ def test_a_lazy_reader_loads_once_on_first_use_and_says_so() -> None:
         loads.append(settings)
         return FakeReader({}, batch=3)
 
-    lazy = LazyReader("m", load, notify, Settings(batch=3))
+    lazy = LazyReader("m", 200, load, notify, Settings(batch=3))
     assert lazy.model == "m"
     assert loads == []
     assert (lazy.device, lazy.batch, lazy.longest) == ("fake", 3, 200)
@@ -143,7 +146,7 @@ def test_a_lazy_reader_told_another_device_loads_there_next_time() -> None:
         loads.append(settings)
         return FakeReader({}, device=settings.device)
 
-    lazy = LazyReader("m", load, heard()[1], Settings())
+    lazy = LazyReader("m", 200, load, heard()[1], Settings())
     lazy.use("auto")
     assert lazy.device == "auto"
     lazy.use("auto")
@@ -159,8 +162,54 @@ def test_a_lazy_reader_keeps_its_model_when_told_the_device_it_runs_on() -> None
         loads.append(settings)
         return FakeReader({}, device="cuda")
 
-    lazy = LazyReader("m", load, heard()[1], Settings())
+    lazy = LazyReader("m", 200, load, heard()[1], Settings())
     assert lazy.device == "cuda"
     lazy.use("cuda")
     assert lazy.device == "cuda"
     assert loads == [Settings()]
+
+
+def test_a_lazy_reader_reads_a_page_at_a_time_until_its_model_has_loaded() -> None:
+    lazy = LazyReader("m", 200, lambda _: FakeReader({}, batch=6), heard()[1], Settings())
+    assert (lazy.batch, lazy.longest) == (1, 200)
+    assert lazy.device == "fake"
+    assert lazy.batch == 6
+
+
+def test_a_device_chosen_while_the_model_loads_drops_the_model_loaded_for_the_old_one() -> None:
+    loads: list[Settings] = []
+    loading, release = threading.Event(), threading.Event()
+
+    def load(settings: Settings) -> FakeReader:
+        loads.append(settings)
+        if len(loads) == 1:
+            loading.set()
+            _ = release.wait(5.0)
+        return FakeReader({}, device=settings.device)
+
+    lazy = LazyReader("m", 200, load, heard()[1], Settings())
+    reading = threading.Thread(target=lazy.read, args=(ListPages([]),))
+    reading.start()
+    assert loading.wait(5.0)
+    lazy.use("cpu")
+    release.set()
+    reading.join(5.0)
+    assert lazy.device == "cpu"
+    assert loads == [Settings(), Settings(device="cpu")]
+
+
+def test_a_path_that_is_missing_fails_in_its_own_run(tmp_path: Path) -> None:
+    events, notify = heard()
+    Intake(notify).add(4, (tmp_path / "gone.pdf",))
+    assert Failed(4, tmp_path / "gone.pdf", MISSING) in events
+
+
+def test_a_file_of_a_cancelled_run_can_be_queued_again(tmp_path: Path) -> None:
+    source = scanned(tmp_path / "a.pdf", 40)
+    events, notify = heard()
+    intake = Intake(notify)
+    intake.add(1, (source,))
+    intake.drop(1, None)
+    intake.add(2, (source,))
+    assert Found(2, source) in events
+    assert intake.next_file() == (2, source)

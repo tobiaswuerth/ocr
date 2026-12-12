@@ -1,4 +1,5 @@
 import io
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import override
@@ -222,14 +223,21 @@ def test_a_failing_model_stops_the_run_and_writes_nothing(tmp_path: Path) -> Non
     assert sorted(each.name for each in tmp_path.iterdir()) == ["a.pdf"]
 
 
-def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
-    def interrupt(_: Settings) -> Reader:
-        raise KeyboardInterrupt
+class InterruptedWhileLoading(io.StringIO):
+    """Ctrl+C reaches the main thread: here while it says the model loads."""
 
-    out = io.StringIO()
+    @override
+    def write(self, s: str, /) -> int:
+        if s.startswith("loading"):
+            raise KeyboardInterrupt
+        return super().write(s)
+
+
+def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
+    out = InterruptedWhileLoading()
     quits: list[int] = []
-    assert main([str(scanned(tmp_path / "a.pdf", 40))], interrupt, out, quits.append) == INTERRUPTED
-    assert "interrupted" in out.getvalue()
+    assert main([str(scanned(tmp_path / "a.pdf", 40))], Loads(FakeReader(ANSWERS)), out, quits.append) == INTERRUPTED
+    assert out.getvalue().endswith("\ninterrupted: files not finished were left as they were\n")
     assert quits == [INTERRUPTED]
     assert sorted(each.name for each in tmp_path.iterdir()) == ["a.pdf"]
 
@@ -322,7 +330,10 @@ def test_a_folder_that_refuses_new_files_fails_its_file_at_once(tmp_path: Path) 
     with refusing_new_files(locked):
         done = run(tmp_path)
     assert done.code == FAILED
-    assert f"failed {Path('locked', 'a.pdf')}: it cannot be written to a_OCR.pdf" in done.said
+    assert (
+        f"failed {Path('locked', 'a.pdf')}: it cannot be written to a_OCR.pdf ([Errno 13] Permission denied"
+        in done.said
+    )
     assert (tmp_path / "b_OCR.pdf").is_file()
 
 
@@ -331,7 +342,7 @@ def test_a_folder_named_like_the_output_is_no_output(tmp_path: Path) -> None:
     (tmp_path / "x_OCR.pdf").mkdir()
     done = run(tmp_path)
     assert done.code == FAILED
-    assert "failed x.pdf: it cannot be written to x_OCR.pdf" in done.said
+    assert re.search(r"failed x\.pdf: it cannot be written to x_OCR\.pdf \((?!None\)).+\)", done.said)
 
 
 def test_compiling_the_model_is_announced_before_the_pages_it_speeds_up(tmp_path: Path) -> None:
@@ -339,3 +350,15 @@ def test_compiling_the_model_is_announced_before_the_pages_it_speeds_up(tmp_path
     assert done.code == OK
     lines = done.said.splitlines()
     assert lines.index(COMPILING) < next(index for index, line in enumerate(lines) if "-> a_OCR.pdf" in line)
+
+
+def test_the_summary_counts_files_written_skipped_and_failed(tmp_path: Path) -> None:
+    for name in ("a", "b", "c", "d"):
+        _ = scanned(tmp_path / f"{name}.pdf", 40)
+    for name in ("c", "d"):
+        _ = scanned(tmp_path / f"{name}_OCR.pdf", 40)
+    for name in ("e", "f"):
+        _ = (tmp_path / f"{name}.pdf").write_bytes(b"not a pdf")
+    done = run(tmp_path)
+    assert done.code == FAILED
+    assert done.said.splitlines()[-1] == "2 written, 2 skipped, 2 failed"

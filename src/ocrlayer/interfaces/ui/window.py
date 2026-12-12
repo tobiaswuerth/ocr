@@ -71,7 +71,8 @@ class Commands(Protocol):
 
 
 def _target(event: Mapping[str, object]) -> Mapping[str, object]:
-    return cast("Mapping[str, object]", event.get("target", {}))
+    target = event.get("target")
+    return cast("Mapping[str, object]", target) if isinstance(target, Mapping) else {}
 
 
 def cancelled(event: Mapping[str, object]) -> int | None:

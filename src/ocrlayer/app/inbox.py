@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import final
 
+from ocrlayer.app.events import Event
+
 
 @dataclass(frozen=True, slots=True)
 class Submit:
@@ -23,7 +25,12 @@ class Use:
     device: str
 
 
-type Command = Submit | Cancel | Use
+@dataclass(frozen=True, slots=True)
+class Tell:
+    event: Event
+
+
+type Command = Submit | Cancel | Use | Tell
 
 
 @final
@@ -47,8 +54,11 @@ class Inbox:
     def use(self, device: str) -> None:
         self._commands.put(Use(device))
 
+    def tell(self, event: Event) -> None:
+        self._commands.put(Tell(event))
+
     def take(self, timeout: float) -> Command | None:
         try:
-            return self._commands.get(timeout=timeout) if timeout else self._commands.get_nowait()
+            return self._commands.get(timeout=timeout)
         except queue.Empty:
             return None

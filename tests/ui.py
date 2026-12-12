@@ -7,6 +7,9 @@ from typing import cast
 
 from webview.dom import DOMEventHandler
 
+from ocrlayer.app.events import Event
+from ocrlayer.interfaces.ui.board import Board
+
 ASSIGNED = re.compile(r'= ("(?:[^"\\]|\\.)*");')
 
 
@@ -32,6 +35,7 @@ class FakeElement:
     def fire(self, event: str, carried: Mapping[str, object] | None = None) -> None:
         handler = self.handlers[event]
         assert handler.prevent_default
+        assert handler.stop_propagation
         callback = cast("Callable[[Mapping[str, object]], None]", handler.callback)
         callback(carried or {})
 
@@ -70,3 +74,10 @@ class FakeSurface:
 
 def dropping(*paths: Path) -> dict[str, object]:
     return {"dataTransfer": {"files": [{"name": path.name, "pywebviewFullPath": str(path)} for path in paths]}}
+
+
+def board_after(*events: Event, clock: Callable[[], float] | None = None) -> Board:
+    board = Board() if clock is None else Board(clock)
+    for event in events:
+        board(event)
+    return board

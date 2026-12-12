@@ -6,7 +6,6 @@ import webview
 
 from ocrlayer.app.events import (
     Cancelled,
-    Event,
     Failed,
     Finished,
     Found,
@@ -25,17 +24,10 @@ from ocrlayer.core.settings import Devices
 from ocrlayer.interfaces.ui.board import COMPILING, Board, Status
 from ocrlayer.interfaces.ui.view import EMPTY, MOST_ROWS, left, runs_html
 from ocrlayer.interfaces.ui.window import OVER, PDF_FILES, Dashboard, dropped
-from tests.ui import FakeSurface, dropping
+from tests.ui import FakeSurface, board_after, dropping
 
 SHELF = Path("/shelf")
 BOOK = SHELF / "book.pdf"
-
-
-def board_after(*events: Event) -> Board:
-    board = Board()
-    for event in events:
-        board(event)
-    return board
 
 
 def test_a_file_moves_from_queued_through_reading_to_done() -> None:
@@ -254,6 +246,7 @@ def test_a_click_on_a_cancel_button_cancels_its_run_and_other_clicks_do_nothing(
     runs.fire("click", {"target": {"attributes": {"class": "name"}}})
     runs.fire("click", {"target": {"attributes": {"data-cancel": "x"}}})
     runs.fire("click", {})
+    runs.fire("click", {"target": None})
     assert [inbox.take(0), inbox.take(0)] == [Cancel(3), None]
 
 
@@ -264,6 +257,8 @@ def test_choosing_a_device_tells_the_pipeline_and_ignores_any_other_value() -> N
     device.fire("change", {"target": {"value": "cpu"}})
     device.fire("change", {"target": {"value": "tpu"}})
     device.fire("change", {})
+    device.fire("change", {"target": None})
+    device.fire("change", {"target": "#device"})
     assert [inbox.take(0), inbox.take(0)] == [Use("cpu"), None]
 
 
@@ -332,3 +327,19 @@ def test_a_cancelled_run_shows_its_files_cancelled_and_offers_no_cancel() -> Non
     assert board.snapshot().runs[1].files[BOOK].status is Status.CANCELLED
     assert 'data-cancel="1"' not in html
     assert "1 cancelled" in html
+
+
+def test_a_new_board_says_it_is_ready() -> None:
+    assert Board().snapshot().status == "Ready"
+
+
+def test_the_hover_ends_with_the_drop_and_the_next_drag_starts_afresh() -> None:
+    surface = FakeSurface()
+    _ = dashboard(surface)
+    document, body = surface.dom.document, surface.dom.body
+    document.fire("dragenter")
+    document.fire("dragenter")
+    document.fire("drop", {})
+    document.fire("dragenter")
+    document.fire("dragleave")
+    assert OVER not in body.classes.names

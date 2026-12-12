@@ -13,7 +13,7 @@ from ocrlayer.app.pipeline import Pipeline
 from ocrlayer.app.ports import Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import AUTO, Settings
-from ocrlayer.inference.reader import DEVICES, MODEL, loaded
+from ocrlayer.inference.reader import DEVICES, LONGEST, MODEL, loaded
 from ocrlayer.interfaces.terminal import Terminal
 
 OK, FAILED, USAGE, INTERRUPTED = 0, 1, 2, 130
@@ -63,7 +63,7 @@ def main(
         out.reconfigure(errors="replace")
     terminal = Terminal(out, live=out.isatty(), here=Path.cwd())
     inbox = Inbox()
-    pipeline = Pipeline(LazyReader(MODEL, load, terminal, settings), terminal, inbox)
+    pipeline = Pipeline(LazyReader(MODEL, LONGEST, load, inbox.tell, settings), terminal, inbox)
     try:
         _ = inbox.submit(asked.paths)
         pipeline.run(until_idle=True)

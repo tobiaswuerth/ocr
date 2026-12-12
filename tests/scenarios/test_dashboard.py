@@ -7,6 +7,7 @@ from pathlib import Path
 from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Devices, Settings
+from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.ui.app import ICON, PAGE, Gui, Process, main
 from tests.fakes import FakeReader
 from tests.pdfs import scanned
@@ -83,13 +84,15 @@ def test_a_dropped_folder_is_read_and_shown_done(tmp_path: Path) -> None:
     def act(surface: FakeSurface) -> None:
         surface.dom.document.fire("drop", dropping(tmp_path / "notes"))
         seen.append(shown(surface, "→ week1_OCR.pdf"))
+        seen.append(f"{MODEL} on fake" in surface.scripts[-1])
+        seen.append(any(each.name == "ocrlayer-pipeline" and each.daemon for each in threading.enumerate()))
         surface.dom.document.fire("drop", dropping(tmp_path / "notes"))
         seen.append(shown(surface, "has an OCR output already"))
 
     gui, process = FakeGui(act), FakeProcess()
     assert main(gui.gui(), lambda _: FakeReader({40: ANSWER}), process.process(), two_devices) == 0
     assert (process.quits, process.hard_interrupts) == ([0], 1)
-    assert seen == [True, True]
+    assert seen == [True, True, True, True]
     assert (tmp_path / "notes" / "week1_OCR.pdf").exists()
     assert gui.pages == [str(PAGE)]
     assert PAGE.exists()
@@ -98,7 +101,8 @@ def test_a_dropped_folder_is_read_and_shown_done(tmp_path: Path) -> None:
 
 
 def test_a_model_that_cannot_load_is_shown_and_the_next_drop_tries_again(tmp_path: Path) -> None:
-    source = scanned(tmp_path / "a.pdf", 40)
+    for name in ("a", "b", "c", "d"):
+        _ = scanned(tmp_path / f"{name}.pdf", 40)
     loads: list[Settings] = []
 
     def load(settings: Settings) -> Reader:
@@ -111,11 +115,11 @@ def test_a_model_that_cannot_load_is_shown_and_the_next_drop_tries_again(tmp_pat
     seen: list[bool] = []
 
     def act(surface: FakeSurface) -> None:
-        surface.dom.document.fire("drop", dropping(source))
+        surface.dom.document.fire("drop", dropping(tmp_path))
         seen.append(shown(surface, "Error: PyTorch sees no CUDA GPU"))
-        seen.append("was not read: PyTorch sees no CUDA GPU" in surface.scripts[-1])
-        surface.dom.document.fire("drop", dropping(source))
-        seen.append(shown(surface, "→ a_OCR.pdf"))
+        seen.append(surface.scripts[-1].count("was not read: PyTorch sees no CUDA GPU") == 4)
+        surface.dom.document.fire("drop", dropping(tmp_path))
+        seen.append(shown(surface, "→ d_OCR.pdf"))
 
     assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
     assert seen == [True, True, True]
@@ -177,3 +181,24 @@ def test_the_chosen_device_is_where_the_model_loads(tmp_path: Path) -> None:
     assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
     assert seen == [True, True, True]
     assert loads == [Settings(device="cpu")]
+
+
+def test_a_run_cancelled_while_the_model_loads_ends_at_once(tmp_path: Path) -> None:
+    _ = scanned(tmp_path / "early" / "a.pdf", 40)
+    loading, release = threading.Event(), threading.Event()
+    seen: list[bool] = []
+
+    def load(_: Settings) -> Reader:
+        loading.set()
+        return FakeReader({40: ANSWER} if release.wait(PATIENCE_SECONDS) else {})
+
+    def act(surface: FakeSurface) -> None:
+        surface.dom.document.fire("drop", dropping(tmp_path / "early"))
+        seen.append(loading.wait(PATIENCE_SECONDS))
+        surface.dom.elements["#runs"].fire("click", {"target": {"attributes": {"data-cancel": "1"}}})
+        seen.append(shown(surface, ">cancelled<"))
+        release.set()
+
+    assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
+    assert seen == [True, True]
+    assert sorted(each.name for each in (tmp_path / "early").iterdir()) == ["a.pdf"]

@@ -17,7 +17,7 @@ from ocrlayer.app.ports import Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Devices, Settings
 from ocrlayer.inference.devices import devices
-from ocrlayer.inference.reader import MODEL, loaded
+from ocrlayer.inference.reader import LONGEST, MODEL, loaded
 from ocrlayer.interfaces.ui.board import Board
 from ocrlayer.interfaces.ui.window import Dashboard, Surface
 
@@ -71,7 +71,7 @@ def main(
 ) -> int:
     _ = process.kill_on_interrupt()
     board, inbox = Board(), Inbox()
-    pipeline = Pipeline(LazyReader(MODEL, load, board, Settings()), board, inbox)
+    pipeline = Pipeline(LazyReader(MODEL, LONGEST, load, inbox.tell, Settings()), board, inbox)
     stopped = threading.Event()
     serving = threading.Thread(target=_serve, args=(pipeline, board, stopped), name="ocrlayer-pipeline", daemon=True)
     serving.start()

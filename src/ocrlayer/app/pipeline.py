@@ -6,7 +6,7 @@ from typing import final
 from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.desk import Desk
 from ocrlayer.app.events import Event, Phased
-from ocrlayer.app.inbox import Cancel, Command, Inbox, Submit, Use
+from ocrlayer.app.inbox import Cancel, Command, Inbox, Submit, Tell, Use
 from ocrlayer.app.intake import Intake
 from ocrlayer.app.outlook import Outlook
 from ocrlayer.app.ports import Switching
@@ -61,7 +61,6 @@ class Pipeline:
 
     def abandon(self, problem: str) -> None:
         self._reading.drop(None)
-        _ = self._desk.stop(None, problem)
         self._intake.drop(None, problem)
 
     def close(self) -> None:
@@ -83,6 +82,8 @@ class Pipeline:
                 self._reading.drop(self._desk.stop(run, None))
             case Use(device=device):
                 self._wanted = device
+            case Tell(event=event):
+                self._notify(event)
             case _:
                 return False
         return True
@@ -91,7 +92,7 @@ class Pipeline:
         try:
             landed = self._reading.landed(wait)
         except ReaderError as error:
-            _ = self._desk.stop(None, f"was not read: {error.__cause__}")
+            _ = self._desk.stop(None, f"was not read: {error.__cause__ or error}")
             raise
         for phase in self._reading.phases():
             self._notify(Phased(phase))

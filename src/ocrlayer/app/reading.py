@@ -152,6 +152,9 @@ class Reading:
 
     def _settle(self, worker: futures.Future[None]) -> None:
         error = worker.exception()
+        if isinstance(error, ReaderError):
+            self._worker = None
+            raise error
         if error is not None:
             self._worker = None
             raise ReaderError(FAILED.format(error)) from error
@@ -164,4 +167,4 @@ class Reading:
 
     def close(self) -> None:
         self._queue.halt.set()
-        self._executor.shutdown(wait=False, cancel_futures=True)
+        self._executor.shutdown(wait=False)
