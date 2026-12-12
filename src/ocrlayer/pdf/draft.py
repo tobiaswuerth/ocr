@@ -1,7 +1,6 @@
 import contextlib
 import io
-import os
-import tempfile
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -127,16 +126,18 @@ class Draft:
     def write(self, layers: Mapping[int, PageLayer], target: Path, note: str) -> None:
         self._draw(layers)
         self._pdf.docinfo[Name(NOTE_KEY)] = note
+        # One attempt with a random name: tempfile.mkstemp retries thousands of names on Windows when a folder's
+        # permissions refuse new files, which takes minutes.
+        temporary = target.with_name(f".{target.stem}.{secrets.token_hex(8)}{PARTIAL}")
         try:
-            handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=f".{target.stem}.", suffix=PARTIAL)
+            temporary.touch(exist_ok=False)
         except OSError as failed:
             raise DocumentError(UNWRITABLE.format(target.name, failed)) from failed
-        os.close(handle)
         try:
             self._pdf.save(temporary)
-            _ = Path(temporary).replace(target)
+            _ = temporary.replace(target)
         except (OSError, pikepdf.PdfError) as failed:
             raise DocumentError(UNWRITABLE.format(target.name, failed)) from failed
         finally:
             with contextlib.suppress(FileNotFoundError):
-                Path(temporary).unlink()
+                temporary.unlink()

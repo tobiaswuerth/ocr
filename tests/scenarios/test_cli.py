@@ -14,6 +14,7 @@ from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
 from ocrlayer.pdf.draft import NOTE_KEY
 from tests.fakes import FakeReader
+from tests.folders import refusing_new_files
 from tests.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of, scanned
 
 PAGE_ONE = """![title](100,50,900,80) # Chapter One
@@ -309,3 +310,14 @@ def test_a_name_the_console_cannot_show_is_shown_replaced_and_the_run_goes_on(tm
     said = raw.getvalue().decode("cp1252")
     assert "notes ?.pdf -> notes ?_OCR.pdf" in said
     assert said.endswith("3 written, 0 skipped, 0 failed\n")
+
+
+def test_a_folder_that_refuses_new_files_fails_its_file_at_once(tmp_path: Path) -> None:
+    locked = tmp_path / "locked"
+    _ = pdf_of(locked / "a.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    _ = pdf_of(tmp_path / "b.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    with refusing_new_files(locked):
+        done = run(tmp_path)
+    assert done.code == FAILED
+    assert f"failed {Path('locked', 'a.pdf')}: it cannot be written to a_OCR.pdf" in done.said
+    assert (tmp_path / "b_OCR.pdf").is_file()
