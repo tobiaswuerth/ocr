@@ -1,10 +1,11 @@
 import sys
 from types import MappingProxyType
 
-from tools import check_dead, check_imports, check_package, check_shape, check_twins, font, release
+from tools import art, check_dead, check_imports, check_package, check_shape, check_twins, font, release
 
 CHECKS = MappingProxyType(
     {
+        "art": art.main,
         "dead": check_dead.main,
         "font": font.main,
         "imports": check_imports.main,

@@ -7,6 +7,8 @@ WHEEL_HOLDS = (
     "ocrlayer/pdf/glyphless.ttf",
     "ocrlayer/interfaces/ui/static/index.html",
     "ocrlayer/interfaces/ui/static/style.css",
+    "ocrlayer/interfaces/ui/static/icon.png",
+    "ocrlayer/interfaces/ui/static/icon.ico",
     "ocrlayer/interfaces/cli.py",
 )
 SOURCES_HOLD = ("src/ocrlayer/pdf/glyphless.ttf", "tests/scenarios/test_cli.py", "LICENSE", "README.md")

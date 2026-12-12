@@ -1,5 +1,9 @@
 # ocr-layers
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/header.svg" alt="OCR: scanned PDFs, readable by AI agents" width="100%" />
+</p>
+
 **Local OCR that makes PDFs readable for AI agents.** ocr-layers reads scanned PDFs, whole books included, with a
 state-of-the-art vision-language OCR model running on your own GPU or CPU, and writes a copy with a clean,
 searchable text layer: tables as Markdown, formulas as LaTeX, figures described in words, everything in reading
