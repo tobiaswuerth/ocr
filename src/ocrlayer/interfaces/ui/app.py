@@ -1,3 +1,4 @@
+import logging
 import os
 import signal
 import sys
@@ -61,6 +62,11 @@ def _serve(pipeline: Pipeline, board: Board, stopped: threading.Event) -> None:
         except ReaderError as error:
             pipeline.abandon(f"was not read: {error}")
             board.tell(f"Error: {error}")
+        except Exception as error:
+            # A bug, not a file's problem: say so in the window, whose pipeline cannot be trusted to go on.
+            logging.getLogger(__name__).exception("the pipeline stopped")
+            board.tell(f"Error: {error} (restart OCR to go on)")
+            return
 
 
 def main(

@@ -29,6 +29,7 @@ FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed, Cancelled)
 READY = "Ready"
 COMPILING = "Compiling the model for speed, under a minute…"
 LOADING_MODEL = "loading model"
+MOST_RUNS = 30
 
 
 class Status(StrEnum):
@@ -128,6 +129,9 @@ class Board:
                 self._runs[run] = RunRow(run, paths)
             case Finished(run=run):
                 self._runs[run].finished = True
+                ended = [number for number, each in self._runs.items() if each.finished]
+                for number in ended[:-MOST_RUNS]:
+                    del self._runs[number]
             case Loading(model=model):
                 self._status, self._phase = f"Loading {model}…", LOADING_MODEL
             case Loaded(model=model, device=device):
@@ -153,6 +157,11 @@ class Board:
         with self._lock:
             self._apply(event)
             self._version += 1
+
+    @property
+    def version(self) -> int:
+        with self._lock:
+            return self._version
 
     def snapshot(self) -> Snapshot:
         with self._lock:

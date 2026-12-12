@@ -1,6 +1,8 @@
 from html import escape
 from pathlib import Path
 
+import pytest
+
 from ocrlayer.app.events import (
     Cancelled,
     Event,
@@ -15,7 +17,7 @@ from ocrlayer.app.events import (
     Submitted,
     Written,
 )
-from ocrlayer.interfaces.ui.view import MOST_ROWS, devices_html, runs_html
+from ocrlayer.interfaces.ui.view import MOST_ROWS, devices_html, left, runs_html
 from tests.ui import board_after
 
 SHELF = Path("/shelf")
@@ -36,7 +38,10 @@ def row(path: Path, classes: str, pill: str, detail: str, bar: str = "") -> str:
 
 
 def bar(width: str, *, waiting: bool = False) -> str:
-    return f'<div class="bar{" waiting" if waiting else ""}"><span style="width:{width}%"></span></div>'
+    return (
+        f'<div class="bar{" waiting" if waiting else ""}" role="progressbar" aria-valuenow="{float(width):.0f}"'
+        f' aria-valuemin="0" aria-valuemax="100"><span style="width:{width}%"></span></div>'
+    )
 
 
 def test_a_file_waiting_for_the_model_says_so_over_striped_bars() -> None:
@@ -146,3 +151,16 @@ def test_a_run_waiting_for_the_model_stripes_its_bar_before_any_page_is_counted(
     nothing_yet = html(Submitted(1, (BOOK,)), Loading("m"))
     assert f"</header>{bar('0.0', waiting=True)}<ul>" in found
     assert f"</header>{bar('0.0', waiting=True)}<ul></ul>" in nothing_yet
+
+
+@pytest.mark.parametrize(
+    "seconds, said",
+    [
+        (25.0, "about 30 s left"),
+        (60.0, "about 1 min left"),
+        (3.5 * 60, "about 4 min left"),
+        (7500.0, "about 2 h 5 min left"),
+    ],
+)
+def test_the_time_left_reads_plainly(seconds: float, said: str) -> None:
+    assert left(seconds) == said

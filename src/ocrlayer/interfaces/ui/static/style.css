@@ -207,3 +207,9 @@ body.over .lead .ready {
     transform: translateY(4px);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  body.over .drop .icon {
+    animation: none;
+  }
+}

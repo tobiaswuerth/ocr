@@ -70,14 +70,16 @@ class Commands(Protocol):
     def use(self, device: str) -> None: ...
 
 
+def _mapping(value: object) -> Mapping[str, object]:
+    return cast("Mapping[str, object]", value) if isinstance(value, Mapping) else {}
+
+
 def _target(event: Mapping[str, object]) -> Mapping[str, object]:
-    target = event.get("target")
-    return cast("Mapping[str, object]", target) if isinstance(target, Mapping) else {}
+    return _mapping(event.get("target"))
 
 
 def cancelled(event: Mapping[str, object]) -> int | None:
-    attributes = cast("Mapping[str, object]", _target(event).get("attributes", {}))
-    run = str(attributes.get(CANCEL, ""))
+    run = str(_mapping(_target(event).get("attributes")).get(CANCEL, ""))
     return int(run) if run.isdecimal() else None
 
 
@@ -112,9 +114,9 @@ class Hover:
 
 
 def dropped(event: Mapping[str, object]) -> list[Path]:
-    carried = cast("Mapping[str, object]", event.get("dataTransfer", {}))
-    files = cast("Sequence[Mapping[str, object]]", carried.get("files", ()))
-    return [Path(str(each[FULL_PATH])) for each in files if each.get(FULL_PATH)]
+    files = _mapping(event.get("dataTransfer")).get("files")
+    entries = [_mapping(each) for each in cast("Sequence[object]", files)] if isinstance(files, list) else []
+    return [Path(str(each[FULL_PATH])) for each in entries if each.get(FULL_PATH)]
 
 
 @final
@@ -164,16 +166,19 @@ class Dashboard:
         self._on("#add-files", "click", lambda _: self._ask(webview.FileDialog.OPEN, many=True))
         self._on("#add-folder", "click", lambda _: self._ask(webview.FileDialog.FOLDER, many=False))
         self._on("#runs", "click", self._click)
+        # Pressing acts at once: a redraw between press and release would swallow the click.
+        self._on("#runs", "pointerdown", self._click)
         self._on("#device", "change", self._choose)
         offered = (devices_html(self._devices.usable), self._devices.hint)
         _ = self._surface.evaluate_js(DEVICES.format(*map(json.dumps, offered)))
 
     def refresh(self) -> None:
+        if self._board.version == self._shown:
+            return
         snapshot = self._board.snapshot()
-        if snapshot.version != self._shown:
-            self._shown = snapshot.version
-            shown = (runs_html(snapshot), snapshot.status, BUSY if busy(snapshot) else IDLE)
-            _ = self._surface.evaluate_js(SCRIPT.format(*map(json.dumps, shown)))
+        self._shown = snapshot.version
+        shown = (runs_html(snapshot), snapshot.status, BUSY if busy(snapshot) else IDLE)
+        _ = self._surface.evaluate_js(SCRIPT.format(*map(json.dumps, shown)))
 
     def run(self) -> None:
         self.bind()

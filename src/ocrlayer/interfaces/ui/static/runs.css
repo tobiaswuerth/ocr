@@ -163,3 +163,15 @@ ul {
   color: var(--muted);
   font-size: 12px;
 }
+
+.file.failed .detail,
+.file.skipped .detail {
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar.waiting,
+  .file.waiting .pill {
+    animation: none;
+  }
+}

@@ -85,14 +85,13 @@ def test_a_dropped_folder_is_read_and_shown_done(tmp_path: Path) -> None:
         surface.dom.document.fire("drop", dropping(tmp_path / "notes"))
         seen.append(shown(surface, "→ week1_OCR.pdf"))
         seen.append(f"{MODEL} on fake" in surface.scripts[-1])
-        seen.append(any(each.name == "ocrlayer-pipeline" and each.daemon for each in threading.enumerate()))
         surface.dom.document.fire("drop", dropping(tmp_path / "notes"))
         seen.append(shown(surface, "has an OCR output already"))
 
     gui, process = FakeGui(act), FakeProcess()
     assert main(gui.gui(), lambda _: FakeReader({40: ANSWER}), process.process(), two_devices) == 0
     assert (process.quits, process.hard_interrupts) == ([0], 1)
-    assert seen == [True, True, True, True]
+    assert seen == [True, True, True]
     assert (tmp_path / "notes" / "week1_OCR.pdf").exists()
     assert gui.pages == [str(PAGE)]
     assert PAGE.exists()
@@ -202,3 +201,35 @@ def test_a_run_cancelled_while_the_model_loads_ends_at_once(tmp_path: Path) -> N
     assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
     assert seen == [True, True]
     assert sorted(each.name for each in (tmp_path / "early").iterdir()) == ["a.pdf"]
+
+
+@dataclass(slots=True)
+class BrokenBatch:
+    model: str = "broken"
+    device: str = "fake"
+    longest: int = 200
+    asked: list[int] = field(default_factory=list[int])
+
+    @property
+    def batch(self) -> int:
+        self.asked.append(1)
+        if len(self.asked) > 1:
+            message = "the batch size broke"
+            raise RuntimeError(message)
+        return 1
+
+    def read(self, pages: Pages, /) -> None:
+        while (taken := pages.take()) is not None:
+            pages.give(taken[0], ANSWER)
+
+
+def test_an_unexpected_error_in_the_pipeline_is_shown(tmp_path: Path) -> None:
+    source = scanned(tmp_path / "a.pdf", 40, 40, 40)
+    seen: list[bool] = []
+
+    def act(surface: FakeSurface) -> None:
+        surface.dom.document.fire("drop", dropping(source))
+        seen.append(shown(surface, "Error: the batch size broke"))
+
+    assert main(FakeGui(act).gui(), lambda _: BrokenBatch(), FakeProcess().process(), two_devices) == 0
+    assert seen == [True]

@@ -20,7 +20,11 @@ def _share(done: int, total: int) -> float:
 
 def _bar(done: int, total: int, *, waiting: bool) -> str:
     kind = "bar waiting" if waiting else "bar"
-    return f'<div class="{kind}"><span style="width:{_share(done, total):.1f}%"></span></div>'
+    share = _share(done, total)
+    return (
+        f'<div class="{kind}" role="progressbar" aria-valuenow="{share:.0f}" aria-valuemin="0" aria-valuemax="100">'
+        f'<span style="width:{share:.1f}%"></span></div>'
+    )
 
 
 def left(seconds: float) -> str:
