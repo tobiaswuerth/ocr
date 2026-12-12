@@ -1,10 +1,13 @@
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import final
 
 from ocrlayer.app.events import (
+    Cancelled,
     Event,
     Failed,
     Finished,
@@ -12,15 +15,20 @@ from ocrlayer.app.events import (
     Loaded,
     Loading,
     PageRead,
+    Phased,
     Skipped,
     Started,
     Submitted,
     Written,
 )
+from ocrlayer.core.phases import Phase
 
-type FileEvent = Found | Started | PageRead | Written | Skipped | Failed
-type RunEvent = Submitted | Finished | Loading | Loaded
-FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed)
+type FileEvent = Found | Started | PageRead | Written | Skipped | Failed | Cancelled
+type RunEvent = Submitted | Finished | Loading | Loaded | Phased
+FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed, Cancelled)
+READY = "Ready"
+COMPILING = "Compiling the model for speed, under a minute…"
+LOADING_MODEL = "loading model"
 
 
 class Status(StrEnum):
@@ -30,9 +38,10 @@ class Status(StrEnum):
     DONE = "done"
     SKIPPED = "skipped"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
-ENDED = frozenset({Status.DONE, Status.SKIPPED, Status.FAILED})
+ENDED = frozenset({Status.DONE, Status.SKIPPED, Status.FAILED, Status.CANCELLED})
 
 
 @dataclass(slots=True)
@@ -51,6 +60,9 @@ class RunRow:
     paths: tuple[Path, ...]
     files: dict[Path, FileRow] = field(default_factory=dict[Path, FileRow])
     finished: bool = False
+    began: float | None = None
+    latest: float = 0.0
+    paced: int = 0
 
     @property
     def ended(self) -> int:
@@ -66,16 +78,19 @@ class Snapshot:
     version: int
     status: str
     runs: tuple[RunRow, ...]
+    phase: str = Phase.READING
 
 
 @final
 class Board:
-    __slots__ = ("_lock", "_runs", "_status", "_version")
+    __slots__ = ("_clock", "_lock", "_phase", "_ready", "_runs", "_status", "_version")
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float] = time.perf_counter) -> None:
+        self._clock = clock
         self._lock = threading.Lock()
         self._runs: dict[int, RunRow] = {}
-        self._status = "Ready"
+        self._status = self._ready = READY
+        self._phase: str = Phase.READING
         self._version = 0
 
     def tell(self, status: str) -> None:
@@ -97,10 +112,13 @@ class Board:
             case PageRead(read=read):
                 row.read = read
                 row.status = Status.WRITING if read == row.reading else Status.READING
+                self._paced(self._runs[event.run])
             case Written(output=output):
                 row.status, row.note = Status.DONE, output.name
             case Skipped(reason=reason):
                 row.status, row.note = Status.SKIPPED, reason
+            case Cancelled():
+                row.status = Status.CANCELLED
             case _:
                 row.status, row.note = Status.FAILED, event.problem
 
@@ -111,9 +129,19 @@ class Board:
             case Finished(run=run):
                 self._runs[run].finished = True
             case Loading(model=model):
-                self._status = f"Loading {model}…"
+                self._status, self._phase = f"Loading {model}…", LOADING_MODEL
+            case Loaded(model=model, device=device):
+                self._status = self._ready = f"{model} on {device}"
+                self._phase = Phase.READING
             case _:
-                self._status = f"{event.model} on {event.device}"
+                self._phase = event.phase
+                self._status = COMPILING if event.phase is Phase.COMPILING else self._ready
+
+    def _paced(self, run: RunRow) -> None:
+        now = self._clock()
+        run.began = now if run.began is None else run.began
+        run.latest = now
+        run.paced += 1
 
     def _apply(self, event: Event) -> None:
         if isinstance(event, FILE_EVENTS):
@@ -132,4 +160,4 @@ class Board:
                 replace(run, files={path: replace(row) for path, row in run.files.items()})
                 for run in reversed(self._runs.values())
             )
-            return Snapshot(self._version, self._status, runs)
+            return Snapshot(self._version, self._status, runs, self._phase)

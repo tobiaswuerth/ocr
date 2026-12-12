@@ -25,6 +25,10 @@ Generated files are never edited by hand: `python -m tools font --write` makes t
 `python -m tools art --write` draws the app icon (`icon.png`, `icon.ico`) and `docs/header.svg` from one set of
 shapes in `tools/art.py`.
 
+On Windows, PyPI's PyTorch is a CPU build, so `uv run ocr-ui` in the repository runs the model on the CPU. To try
+your changes on an NVIDIA GPU, install the checkout as an editable tool with a CUDA build:
+`uv tool install --editable . --torch-backend auto`, then run `ocr-ui` or `ocr`.
+
 ## Design
 
 - `core`: what a page is (blocks, boxes, glyphs), which pages need reading, which OCR blocks the page's own text

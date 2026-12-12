@@ -62,7 +62,7 @@ def test_a_reader_that_ends_before_giving_back_a_page_it_took_is_an_error() -> N
     reader.proceed.set()
     with pytest.raises(ReaderError, match=STOPPED_EARLY):
         settled(reading)
-    reading.clear()
+    reading.drop(None)
     assert not reading.busy
     assert reading.landed(0) is None
 
@@ -79,7 +79,7 @@ def test_closing_tells_a_running_reader_to_stop() -> None:
 def test_a_page_dropped_while_its_reader_runs_is_not_reported() -> None:
     reader = Held()
     reading = started(reader, 0, 1)
-    reading.clear()
+    reading.drop(None)
     reader.proceed.set()
     assert reading.landed(WAIT) is None
     assert not reading.busy
@@ -103,3 +103,15 @@ def test_the_reader_sees_how_many_pages_are_still_expected() -> None:
     reader.proceed.set()
     assert reading.landed(WAIT) == [(work(0), "text")]
     assert reader.saw_expected == [7]
+
+
+def test_dropping_a_job_takes_its_pages_back_and_leaves_the_rest() -> None:
+    reader = Held()
+    reading = Reading(reader, Outlook())
+    reading.add(work(0))
+    reading.add(Work(2, 0, Image.new("RGB", (4, 4)), 1))
+    reading.drop(frozenset({1}))
+    assert reading.launch()
+    assert reader.started.wait(WAIT)
+    reader.proceed.set()
+    assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]

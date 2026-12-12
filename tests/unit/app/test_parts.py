@@ -3,11 +3,15 @@ from pathlib import Path
 
 from ocrlayer.app.desk import Desk
 from ocrlayer.app.discovery import UNLISTED, Candidate, Problem, discovered
-from ocrlayer.app.events import Event, Failed, Finished, Found, Loaded, Loading, Skipped, Submitted
+from ocrlayer.app.events import Cancelled, Event, Failed, Finished, Found, Loaded, Loading, Skipped, Submitted
+from ocrlayer.app.inbox import Cancel, Inbox, Submit, Use
 from ocrlayer.app.intake import QUEUED, Intake
 from ocrlayer.app.lazy import LazyReader
+from ocrlayer.core.settings import Settings
 from tests.fakes import FakeReader
 from tests.pdfs import scanned
+
+BOOK = Path("/shelf/book.pdf")
 
 
 def heard() -> tuple[list[Event], Callable[[Event], None]]:
@@ -19,10 +23,8 @@ def test_a_file_queued_already_is_skipped_by_the_next_run(tmp_path: Path) -> Non
     source = scanned(tmp_path / "a.pdf", 40)
     events, notify = heard()
     intake = Intake(notify)
-    _ = intake.submit([source])
-    _ = intake.submit([source])
-    assert intake.take(None)
-    assert intake.take(None)
+    intake.add(1, (source,))
+    intake.add(2, (source,))
     assert Skipped(2, source, QUEUED) in events
     assert Finished(2) in events
     assert Finished(1) not in events
@@ -32,9 +34,8 @@ def test_dropping_the_queue_fails_every_file_and_ends_the_run(tmp_path: Path) ->
     first, second = scanned(tmp_path / "a.pdf", 40), scanned(tmp_path / "b.pdf", 40)
     events, notify = heard()
     intake = Intake(notify)
-    _ = intake.submit([tmp_path])
-    _ = intake.take(None)
-    intake.drop_all("was not read: no GPU")
+    intake.add(1, (tmp_path,))
+    intake.drop(None, "was not read: no GPU")
     assert not intake.pending
     assert events[-3:] == [
         Failed(1, first, "was not read: no GPU"),
@@ -43,8 +44,26 @@ def test_dropping_the_queue_fails_every_file_and_ends_the_run(tmp_path: Path) ->
     ]
 
 
-def test_nothing_submitted_is_nothing_taken() -> None:
-    assert not Intake(heard()[1]).take(None)
+def test_cancelling_a_run_drops_its_queued_files_alone(tmp_path: Path) -> None:
+    first, second = scanned(tmp_path / "a" / "a.pdf", 40), scanned(tmp_path / "b" / "b.pdf", 40)
+    events, notify = heard()
+    intake = Intake(notify)
+    intake.add(1, (first.parent,))
+    intake.add(2, (second.parent,))
+    intake.drop(1, None)
+    assert events[-2:] == [Cancelled(1, first), Finished(1)]
+    assert intake.next_file() == (2, second)
+    assert not intake.pending
+
+
+def test_commands_come_out_in_order_and_runs_count_up() -> None:
+    inbox = Inbox()
+    assert (inbox.submit([BOOK]), inbox.submit([])) == (1, 2)
+    inbox.cancel(1)
+    inbox.use("cpu")
+    taken = [inbox.take(0) for _ in range(5)]
+    assert taken == [Submit(1, (BOOK,)), Submit(2, ()), Cancel(1), Use("cpu"), None]
+    assert inbox.take(0.01) is None
 
 
 def test_an_output_that_appeared_after_discovery_skips_the_file(tmp_path: Path) -> None:
@@ -93,17 +112,17 @@ def test_discovery_finds_pdfs_in_sorted_order(tmp_path: Path) -> None:
 
 def test_a_lazy_reader_loads_once_on_first_use_and_says_so() -> None:
     events, notify = heard()
-    loads: list[int] = []
+    loads: list[Settings] = []
 
-    def load() -> FakeReader:
-        loads.append(1)
+    def load(settings: Settings) -> FakeReader:
+        loads.append(settings)
         return FakeReader({}, batch=3)
 
-    lazy = LazyReader("m", load, notify)
+    lazy = LazyReader("m", load, notify, Settings(batch=3))
     assert lazy.model == "m"
     assert loads == []
     assert (lazy.device, lazy.batch, lazy.longest) == ("fake", 3, 200)
-    assert loads == [1]
+    assert loads == [Settings(batch=3)]
     assert events[0] == Loading("m")
     assert isinstance(events[1], Loaded)
     assert (events[1].device, events[1].batch) == ("fake", 3)
@@ -113,6 +132,35 @@ def test_a_run_reports_its_submission_first(tmp_path: Path) -> None:
     source = scanned(tmp_path / "a.pdf", 40)
     events, notify = heard()
     intake = Intake(notify)
-    _ = intake.submit([source])
-    _ = intake.take(None)
+    intake.add(1, (source,))
     assert events[:2] == [Submitted(1, (source,)), Found(1, source)]
+
+
+def test_a_lazy_reader_told_another_device_loads_there_next_time() -> None:
+    loads: list[Settings] = []
+
+    def load(settings: Settings) -> FakeReader:
+        loads.append(settings)
+        return FakeReader({}, device=settings.device)
+
+    lazy = LazyReader("m", load, heard()[1], Settings())
+    lazy.use("auto")
+    assert lazy.device == "auto"
+    lazy.use("auto")
+    lazy.use("cpu")
+    assert lazy.device == "cpu"
+    assert loads == [Settings(), Settings(device="cpu")]
+
+
+def test_a_lazy_reader_keeps_its_model_when_told_the_device_it_runs_on() -> None:
+    loads: list[Settings] = []
+
+    def load(settings: Settings) -> FakeReader:
+        loads.append(settings)
+        return FakeReader({}, device="cuda")
+
+    lazy = LazyReader("m", load, heard()[1], Settings())
+    assert lazy.device == "cuda"
+    lazy.use("cuda")
+    assert lazy.device == "cuda"
+    assert loads == [Settings()]

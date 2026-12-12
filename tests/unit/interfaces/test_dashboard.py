@@ -1,10 +1,11 @@
 import threading
-from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
 import webview
 
 from ocrlayer.app.events import (
+    Cancelled,
     Event,
     Failed,
     Finished,
@@ -12,13 +13,17 @@ from ocrlayer.app.events import (
     Loaded,
     Loading,
     PageRead,
+    Phased,
     Skipped,
     Started,
     Submitted,
     Written,
 )
-from ocrlayer.interfaces.ui.board import Board, Status
-from ocrlayer.interfaces.ui.view import EMPTY, MOST_ROWS, runs_html
+from ocrlayer.app.inbox import Cancel, Inbox, Submit, Use
+from ocrlayer.core.phases import Phase
+from ocrlayer.core.settings import Devices
+from ocrlayer.interfaces.ui.board import COMPILING, Board, Status
+from ocrlayer.interfaces.ui.view import EMPTY, MOST_ROWS, left, runs_html
 from ocrlayer.interfaces.ui.window import OVER, PDF_FILES, Dashboard, dropped
 from tests.ui import FakeSurface, dropping
 
@@ -141,17 +146,22 @@ def test_dropped_items_are_read_by_their_full_paths() -> None:
     assert dropped({}) == []
 
 
-def dashboard(surface: FakeSurface, submitted: list[list[Path]], stopped: threading.Event | None = None) -> Dashboard:
-    def submit(paths: Sequence[Path]) -> int:
-        submitted.append(list(paths))
-        return len(submitted)
+CHOICE = Devices(("cuda", "cpu"))
 
-    return Dashboard(surface, Board(), submit, stopped or threading.Event())
+
+def dashboard(surface: FakeSurface, stopped: threading.Event | None = None, devices: Devices = CHOICE) -> Inbox:
+    inbox = Inbox()
+    Dashboard(surface, Board(), inbox, stopped or threading.Event(), devices).bind()
+    return inbox
+
+
+def submitted(inbox: Inbox) -> list[list[Path]]:
+    return [list(command.paths) for command in iter(lambda: inbox.take(0), None) if isinstance(command, Submit)]
 
 
 def test_a_drop_submits_its_paths_and_ends_the_hover() -> None:
-    surface, submitted = FakeSurface(), list[list[Path]]()
-    dashboard(surface, submitted).bind()
+    surface = FakeSurface()
+    inbox = dashboard(surface)
     surface.dom.document.fire("dragenter")
     assert OVER in surface.dom.body.classes.names
     surface.dom.document.fire("dragover")
@@ -160,18 +170,17 @@ def test_a_drop_submits_its_paths_and_ends_the_hover() -> None:
     surface.dom.document.fire("dragenter")
     surface.dom.document.fire("drop", dropping(BOOK))
     surface.dom.document.fire("drop", {})
-    assert submitted == [[BOOK]]
+    assert submitted(inbox) == [[BOOK]]
     assert OVER not in surface.dom.body.classes.names
 
 
 def test_the_buttons_open_dialogs_for_files_and_folders() -> None:
     surface = FakeSurface(answers=[[str(BOOK), str(SHELF / "b.pdf")], [str(SHELF)], None])
-    submitted = list[list[Path]]()
-    dashboard(surface, submitted).bind()
+    inbox = dashboard(surface)
     surface.dom.elements["#add-files"].fire("click")
     surface.dom.elements["#add-folder"].fire("click")
     surface.dom.elements["#add-folder"].fire("click")
-    assert submitted == [[BOOK, SHELF / "b.pdf"], [SHELF]]
+    assert submitted(inbox) == [[BOOK, SHELF / "b.pdf"], [SHELF]]
     assert surface.asked == [
         (webview.FileDialog.OPEN, True, PDF_FILES),
         (webview.FileDialog.FOLDER, False, ()),
@@ -182,29 +191,28 @@ def test_the_buttons_open_dialogs_for_files_and_folders() -> None:
 def test_a_page_without_buttons_still_takes_drops() -> None:
     surface = FakeSurface()
     surface.dom.elements.clear()
-    submitted: list[list[Path]] = []
-    dashboard(surface, submitted).bind()
+    inbox = dashboard(surface)
     surface.dom.document.fire("drop", dropping(BOOK))
-    assert submitted == [[BOOK]]
+    assert submitted(inbox) == [[BOOK]]
 
 
 def test_the_page_is_redrawn_only_when_something_changed() -> None:
     surface, board = FakeSurface(), Board()
-    shown = Dashboard(surface, board, lambda _: 0, threading.Event())
+    shown = Dashboard(surface, board, Inbox(), threading.Event(), CHOICE)
     shown.refresh()
     shown.refresh()
     board(Loading("m"))
     shown.refresh()
     assert len(surface.scripts) == 2
-    assert surface.scripts[-1].endswith("Loading m…")
+    assert surface.scripts[-1].endswith("Loading m… idle")
 
 
 def test_the_dashboard_runs_until_stopped() -> None:
     surface, stopped = FakeSurface(), threading.Event()
     stopped.set()
-    dashboard(surface, [], stopped).run()
+    Dashboard(surface, Board(), Inbox(), stopped, CHOICE).run()
     assert "drop" in surface.dom.document.handlers
-    assert surface.scripts == []
+    assert len(surface.scripts) == 1
 
 
 def test_a_queued_run_shows_an_empty_bar_and_no_page_count() -> None:
@@ -221,3 +229,106 @@ def test_a_run_of_files_with_text_already_fills_its_bar_by_files() -> None:
         Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, other), Started(1, BOOK, 2, 0), Written(1, BOOK, BOOK, 1.0)
     )
     assert 'style="width:50.0%"' in runs_html(board.snapshot())
+
+
+def test_the_hover_holds_while_the_drag_crosses_the_parts_of_the_page() -> None:
+    surface = FakeSurface()
+    _ = dashboard(surface)
+    document, body = surface.dom.document, surface.dom.body
+    document.fire("dragenter")
+    document.fire("dragenter")
+    document.fire("dragleave")
+    assert OVER in body.classes.names
+    document.fire("dragleave")
+    assert OVER not in body.classes.names
+    document.fire("dragleave")
+    document.fire("dragenter")
+    assert OVER in body.classes.names
+
+
+def test_a_click_on_a_cancel_button_cancels_its_run_and_other_clicks_do_nothing() -> None:
+    surface = FakeSurface()
+    inbox = dashboard(surface)
+    runs = surface.dom.elements["#runs"]
+    runs.fire("click", {"target": {"attributes": {"data-cancel": "3"}}})
+    runs.fire("click", {"target": {"attributes": {"class": "name"}}})
+    runs.fire("click", {"target": {"attributes": {"data-cancel": "x"}}})
+    runs.fire("click", {})
+    assert [inbox.take(0), inbox.take(0)] == [Cancel(3), None]
+
+
+def test_choosing_a_device_tells_the_pipeline_and_ignores_any_other_value() -> None:
+    surface = FakeSurface()
+    inbox = dashboard(surface)
+    device = surface.dom.elements["#device"]
+    device.fire("change", {"target": {"value": "cpu"}})
+    device.fire("change", {"target": {"value": "tpu"}})
+    device.fire("change", {})
+    assert [inbox.take(0), inbox.take(0)] == [Use("cpu"), None]
+
+
+def test_the_device_list_offers_what_pytorch_can_use_fastest_first() -> None:
+    surface = FakeSurface()
+    _ = dashboard(surface, devices=Devices(("cuda", "cpu"), "Reinstall <PyTorch>"))
+    assert '<option value="cuda" selected>GPU (CUDA)</option><option value="cpu">CPU</option>' in surface.scripts[0]
+    assert "Reinstall <PyTorch>" in surface.scripts[0]
+
+
+def test_the_device_list_is_locked_while_a_run_is_active() -> None:
+    surface, board = FakeSurface(), Board()
+    shown = Dashboard(surface, board, Inbox(), threading.Event(), CHOICE)
+    board(Submitted(1, (BOOK,)))
+    shown.refresh()
+    assert surface.scripts[-1].endswith(" busy")
+    board(Finished(1))
+    shown.refresh()
+    assert surface.scripts[-1].endswith(" idle")
+
+
+def test_files_waiting_for_the_model_say_whether_it_loads_or_compiles() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 4, 4), Loading("m"))
+    assert ">loading model<" in runs_html(board.snapshot())
+    board(Loaded("m", "cuda", 8, 1.0))
+    assert ">reading<" in runs_html(board.snapshot())
+    board(Phased(Phase.COMPILING))
+    snapshot = board.snapshot()
+    assert ">compiling<" in runs_html(snapshot)
+    assert snapshot.status == COMPILING
+    board(Phased(Phase.READING))
+    assert board.snapshot().status == "m on cuda"
+
+
+def test_a_reading_run_shows_its_pace_and_the_time_left() -> None:
+    times = iter([100.0, 130.0, 160.0])
+    board = Board(lambda: next(times))
+    later = SHELF / "later.pdf"
+    for event in (Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, later), Started(1, BOOK, 10, 10)):
+        board(event)
+    for read in (1, 2, 3):
+        board(PageRead(1, BOOK, read))
+    assert "2 pages/min · about 9 min left" in runs_html(board.snapshot())
+
+
+@pytest.mark.parametrize(
+    "seconds, said",
+    [
+        (25.0, "about 30 s left"),
+        (60.0, "about 1 min left"),
+        (3.5 * 60, "about 4 min left"),
+        (7500.0, "about 2 h 5 min left"),
+    ],
+)
+def test_the_time_left_reads_plainly(seconds: float, said: str) -> None:
+    assert left(seconds) == said
+
+
+def test_a_cancelled_run_shows_its_files_cancelled_and_offers_no_cancel() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (SHELF,)), Found(2, SHELF / "b.pdf"))
+    html = runs_html(board.snapshot())
+    assert ('data-cancel="1"' in html, 'data-cancel="2"' in html) == (True, True)
+    board(Cancelled(1, BOOK))
+    board(Finished(1))
+    html = runs_html(board.snapshot())
+    assert board.snapshot().runs[1].files[BOOK].status is Status.CANCELLED
+    assert 'data-cancel="1"' not in html
+    assert "1 cancelled" in html

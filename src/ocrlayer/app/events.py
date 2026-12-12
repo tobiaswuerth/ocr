@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from ocrlayer.core.phases import Phase
+
 
 @dataclass(frozen=True, slots=True)
 class Submitted:
@@ -52,8 +54,19 @@ class Failed:
 
 
 @dataclass(frozen=True, slots=True)
+class Cancelled:
+    run: int
+    source: Path
+
+
+@dataclass(frozen=True, slots=True)
 class Finished:
     run: int
+
+
+@dataclass(frozen=True, slots=True)
+class Phased:
+    phase: Phase
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,4 +82,17 @@ class Loaded:
     seconds: float
 
 
-type Event = Submitted | Found | Skipped | Started | PageRead | Written | Failed | Finished | Loading | Loaded
+type Event = (
+    Submitted
+    | Found
+    | Skipped
+    | Started
+    | PageRead
+    | Written
+    | Failed
+    | Cancelled
+    | Finished
+    | Phased
+    | Loading
+    | Loaded
+)

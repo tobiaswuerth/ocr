@@ -8,6 +8,7 @@ import torch
 from PIL import Image
 
 from ocrlayer.core.errors import ReaderError
+from ocrlayer.core.phases import Phase
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.engine import EAGER
 from ocrlayer.inference.plan import CPU_SLOTS
@@ -108,3 +109,11 @@ def test_the_reader_compiles_only_when_the_pages_expected_repay_it(
     reader.read(ListPages(list(PAGES), expected=expected))
     assert sorted(pages.given) == list(range(6))
     assert counted.wrapped == wrapped
+    assert pages.told == ([Phase.COMPILING, Phase.READING] if wrapped else [])
+
+
+def test_a_page_no_longer_wanted_frees_its_slot_for_the_next(tiny: Path) -> None:
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None)
+    pages = ListPages([*PAGES, *PAGES], unwanted=frozenset({0}))
+    reader.read(pages)
+    assert sorted(pages.given) == [1, 2, 3]

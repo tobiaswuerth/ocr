@@ -9,14 +9,17 @@ from ocrlayer.app.events import (
     Loaded,
     Loading,
     PageRead,
+    Phased,
     Skipped,
     Started,
     Written,
 )
+from ocrlayer.core.phases import Phase
 
 TENTHS = 10
 MINUTE = 60
 CLEAR = "\r\x1b[K"
+COMPILING = "compiling the model for speed: the pages left repay it (under a minute)"
 
 
 def shown(path: Path, here: Path) -> str:
@@ -89,5 +92,7 @@ class Terminal:
                 self._line(f"failed {shown(source, self.here)}: it {problem}")
             case Finished():
                 self._line(f"{self.written} written, {self.skipped} skipped, {self.failed} failed")
+            case Phased(phase=Phase.COMPILING):
+                self._line(COMPILING)
             case _:
                 pass

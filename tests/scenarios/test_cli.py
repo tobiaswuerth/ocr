@@ -12,6 +12,7 @@ from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
+from ocrlayer.interfaces.terminal import COMPILING
 from ocrlayer.pdf.draft import NOTE_KEY
 from tests.fakes import FakeReader
 from tests.folders import refusing_new_files
@@ -226,8 +227,10 @@ def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
         raise KeyboardInterrupt
 
     out = io.StringIO()
-    assert main([str(scanned(tmp_path / "a.pdf", 40))], interrupt, out) == INTERRUPTED
+    quits: list[int] = []
+    assert main([str(scanned(tmp_path / "a.pdf", 40))], interrupt, out, quits.append) == INTERRUPTED
     assert "interrupted" in out.getvalue()
+    assert quits == [INTERRUPTED]
     assert sorted(each.name for each in tmp_path.iterdir()) == ["a.pdf"]
 
 
@@ -329,3 +332,10 @@ def test_a_folder_named_like_the_output_is_no_output(tmp_path: Path) -> None:
     done = run(tmp_path)
     assert done.code == FAILED
     assert "failed x.pdf: it cannot be written to x_OCR.pdf" in done.said
+
+
+def test_compiling_the_model_is_announced_before_the_pages_it_speeds_up(tmp_path: Path) -> None:
+    done = run(scanned(tmp_path / "a.pdf", 40), reader=FakeReader(ANSWERS, compiles=True))
+    assert done.code == OK
+    lines = done.said.splitlines()
+    assert lines.index(COMPILING) < next(index for index, line in enumerate(lines) if "-> a_OCR.pdf" in line)

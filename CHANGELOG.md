@@ -11,7 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   `X.pdf` with an invisible, searchable text layer: Markdown text and tables, LaTeX formulas, described pictures.
 - Born-digital text is kept, an earlier invisible OCR layer is replaced, and files with an `_OCR` sibling are
   skipped.
-- `ocr-ui`: a dashboard to drop files and folders on, with the progress of every run.
+- `ocr-ui`: a dashboard to drop files and folders on, with the progress of every run, its pace and the time left,
+  a button to cancel a run, a choice of device (the fastest PyTorch can use, a CUDA GPU first) and a note when an
+  NVIDIA GPU sits idle because PyTorch is a CPU build. It says when the model loads or compiles, and Ctrl+C or
+  closing its window ends it at once.
 - A decoding engine that sizes itself to the device's free memory, refills a page's slot as soon as it is done and,
   on NVIDIA GPUs, replays decoding as CUDA graphs with flash attention: about nine times as fast as transformers'
   batched `generate` on an RTX 4090. It compiles the decoding step with `torch.compile` when the pages still to read

@@ -10,6 +10,7 @@ from ocrlayer.app.outlook import Outlook
 from ocrlayer.app.ports import Reader
 from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
+from ocrlayer.core.phases import Phase
 
 LOOKAHEAD_BATCHES = 2
 FAILED = "the OCR model failed: {}"
@@ -41,31 +42,27 @@ class _Results:
 
 @final
 class _Queue:
-    __slots__ = ("_lock", "_outlook", "_stopped", "_taken", "_waiting", "results")
+    __slots__ = ("_lock", "_outlook", "_taken", "_waiting", "halt", "results", "told")
 
     def __init__(self, outlook: Outlook) -> None:
         self._outlook = outlook
         self._lock = threading.Lock()
         self._waiting: deque[Work] = deque()
         self._taken: dict[int, Work] = {}
-        self._stopped = threading.Event()
+        self.halt = threading.Event()
         self.results = _Results()
+        self.told: queue.SimpleQueue[Phase] = queue.SimpleQueue()
 
     @property
     def stopped(self) -> bool:
-        return self._stopped.is_set()
+        return self.halt.is_set()
 
     @property
     def expected(self) -> int:
         return self._outlook.expected
 
-    @property
-    def waiting(self) -> int:
-        return len(self._waiting)
-
-    @property
-    def taken(self) -> int:
-        return len(self._taken)
+    def held(self) -> tuple[int, int]:
+        return len(self._waiting), len(self._taken)
 
     def put(self, work: Work) -> None:
         with self._lock:
@@ -85,15 +82,20 @@ class _Queue:
         if work is not None:
             self.results.put(work, text)
 
-    def dropped(self) -> int:
-        with self._lock:
-            count = len(self._waiting) + len(self._taken)
-            self._waiting.clear()
-            self._taken.clear()
-        return count
+    def wanted(self, key: int, /) -> bool:
+        return key in self._taken
 
-    def stop(self) -> None:
-        self._stopped.set()
+    def tell(self, phase: Phase, /) -> None:
+        self.told.put(phase)
+
+    def dropped(self, jobs: frozenset[int] | None) -> int:
+        with self._lock:
+            waiting = [work for work in self._waiting if jobs is None or work.job in jobs]
+            taken = [key for key, work in self._taken.items() if jobs is None or work.job in jobs]
+            self._waiting = deque(work for work in self._waiting if work not in waiting)
+            for key in taken:
+                del self._taken[key]
+        return len(waiting) + len(taken)
 
 
 def _serve(reader: Reader, pages: _Queue) -> None:
@@ -118,12 +120,13 @@ class Reading:
     def busy(self) -> bool:
         return self._out > 0
 
-    @property
-    def longest(self) -> int:
-        return self._reader.longest
+    def phases(self) -> list[Phase]:
+        told = self._queue.told
+        return [told.get_nowait() for _ in range(told.qsize())]
 
     def has_room(self) -> bool:
-        return self._queue.waiting < LOOKAHEAD_BATCHES * self._reader.batch
+        waiting, _ = self._queue.held()
+        return waiting < LOOKAHEAD_BATCHES * self._reader.batch
 
     def add(self, work: Work) -> None:
         self._queue.put(work)
@@ -131,7 +134,8 @@ class Reading:
 
     def launch(self) -> bool:
         worker = self._worker
-        if not self._queue.waiting or (worker is not None and (not worker.done() or worker.exception() is not None)):
+        waiting, _ = self._queue.held()
+        if not waiting or (worker is not None and (not worker.done() or worker.exception() is not None)):
             return False
         self._worker = self._executor.submit(_serve, self._reader, self._queue)
         return True
@@ -151,12 +155,13 @@ class Reading:
         if error is not None:
             self._worker = None
             raise ReaderError(FAILED.format(error)) from error
-        if self._queue.taken:
+        _, taken = self._queue.held()
+        if taken:
             raise ReaderError(STOPPED_EARLY)
 
-    def clear(self) -> None:
-        self._out -= self._queue.dropped()
+    def drop(self, jobs: frozenset[int] | None) -> None:
+        self._out -= self._queue.dropped(jobs)
 
     def close(self) -> None:
-        self._queue.stop()
+        self._queue.halt.set()
         self._executor.shutdown(wait=False, cancel_futures=True)

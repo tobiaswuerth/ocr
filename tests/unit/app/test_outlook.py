@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ocrlayer.app.events import Event, Failed, Found, PageRead, Skipped, Started, Submitted, Written
+from ocrlayer.app.events import Cancelled, Event, Failed, Found, PageRead, Skipped, Started, Submitted, Written
 from ocrlayer.app.outlook import Outlook
 
 BOOK, NOTES, SLIDES = Path("/shelf/book.pdf"), Path("/shelf/notes.pdf"), Path("/shelf/slides.pdf")
@@ -45,3 +45,10 @@ def test_ended_files_are_no_longer_expected() -> None:
 
 def test_a_file_skipped_before_it_was_found_changes_nothing() -> None:
     assert outlook_after(Skipped(1, BOOK, "is an OCR output")).expected == 0
+
+
+def test_cancelled_files_are_no_longer_expected() -> None:
+    outlook = outlook_after(Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 10, 10), Cancelled(1, BOOK))
+    assert outlook.expected == 10
+    outlook(Cancelled(1, NOTES))
+    assert outlook.expected == 0

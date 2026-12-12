@@ -41,7 +41,7 @@ class FakeDom:
     body: FakeElement = field(default_factory=FakeElement)
     document: FakeElement = field(default_factory=FakeElement)
     elements: dict[str, FakeElement] = field(
-        default_factory=lambda: {"#add-files": FakeElement(), "#add-folder": FakeElement()}
+        default_factory=lambda: {name: FakeElement() for name in ("#add-files", "#add-folder", "#runs", "#device")}
     )
 
     def get_element(self, selector: str) -> FakeElement | None:

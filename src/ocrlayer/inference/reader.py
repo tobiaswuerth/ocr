@@ -10,6 +10,7 @@ from transformers import LightOnOcrForConditionalGeneration, LightOnOcrProcessor
 from transformers.utils import logging as transformers_logging
 
 from ocrlayer.core.errors import ReaderError
+from ocrlayer.core.phases import Phase
 from ocrlayer.core.settings import AUTO, Settings
 from ocrlayer.inference.cuda import CUDA_BUDGET, FASTER, GRAPHED, flash
 from ocrlayer.inference.engine import EAGER, Ends, Engine, Runner
@@ -49,6 +50,10 @@ class Pages(Protocol):
     def take(self) -> tuple[int, Image.Image] | None: ...
 
     def give(self, key: int, text: str, /) -> None: ...
+
+    def wanted(self, key: int, /) -> bool: ...
+
+    def tell(self, phase: Phase, /) -> None: ...
 
 
 MACHINE = Machine(
@@ -101,6 +106,7 @@ class LightOnReader:
         began, done = self._clock(), 0
         try:
             while not pages.stopped:
+                engine.clear(pages.wanted)
                 for slot in engine.free():
                     taken = pages.take()
                     if taken is None:
@@ -112,13 +118,17 @@ class LightOnReader:
                     pages.give(key, text)
                     done += 1
                 if done >= engine.count:
-                    self._speed_up(pages.expected, (self._clock() - began) / done)
+                    self._speed_up(pages, (self._clock() - began) / done)
         finally:
             engine.clear()
 
-    def _speed_up(self, expected_pages: int, seconds_per_page: float) -> None:
-        if self._faster is not None and worth_compiling(expected_pages, seconds_per_page):
-            self._engine.switch(self._faster)
+    def _speed_up(self, pages: Pages, seconds_per_page: float) -> None:
+        if self._faster is not None and worth_compiling(pages.expected, seconds_per_page):
+            pages.tell(Phase.COMPILING)
+            try:
+                self._engine.switch(self._faster)
+            finally:
+                pages.tell(Phase.READING)
             self._faster = None
 
 
