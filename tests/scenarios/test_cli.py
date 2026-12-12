@@ -8,6 +8,7 @@ import pikepdf
 import pypdfium2 as pdfium
 import pytest
 
+from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Settings
@@ -258,7 +259,9 @@ def test_wrong_arguments_show_the_usage(argv: list[str], capsys: pytest.CaptureF
     assert "usage: ocr " in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("argv, said", [(["--help"], "_OCR.pdf next to it"), (["--version"], "ocr-layers 0.1.0")])
+@pytest.mark.parametrize(
+    "argv, said", [(["--help"], "_OCR.pdf next to it"), (["--version"], f"{PRODUCT} {__version__}")]
+)
 def test_help_and_version_are_shown(argv: list[str], said: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(argv, Loads(FakeReader({}))) == OK
     assert said in capsys.readouterr().out
@@ -308,7 +311,7 @@ def test_the_output_names_the_tool_and_model_that_made_it(tmp_path: Path) -> Non
     done = run(scanned(tmp_path / "a.pdf", 40))
     assert done.code == 0
     with pikepdf.open(tmp_path / "a_OCR.pdf") as pdf:
-        assert str(pdf.docinfo[pikepdf.Name(NOTE_KEY)]) == f"ocr-layers 0.1.0 with {MODEL}"
+        assert str(pdf.docinfo[pikepdf.Name(NOTE_KEY)]) == f"{PRODUCT} {__version__} with {MODEL}"
 
 
 def test_a_name_the_console_cannot_show_is_shown_replaced_and_the_run_goes_on(tmp_path: Path) -> None:
@@ -362,3 +365,11 @@ def test_the_summary_counts_files_written_skipped_and_failed(tmp_path: Path) -> 
     done = run(tmp_path)
     assert done.code == FAILED
     assert done.said.splitlines()[-1] == "2 written, 2 skipped, 2 failed"
+
+
+def test_a_path_the_system_cannot_look_up_fails_alone(tmp_path: Path) -> None:
+    good = scanned(tmp_path / "b.pdf", 40)
+    done = run(tmp_path / ("x" * 300 + ".pdf"), good)
+    assert done.code == FAILED
+    assert any(line.startswith("failed ") and "it cannot be looked up (" in line for line in done.said.splitlines())
+    assert (tmp_path / "b_OCR.pdf").is_file()

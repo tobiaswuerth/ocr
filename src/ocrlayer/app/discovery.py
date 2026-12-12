@@ -11,6 +11,7 @@ NOT_PDF = "is not a PDF"
 IS_OUTPUT = "is an OCR output itself"
 HAS_OUTPUT = "has an OCR output already ({})"
 UNLISTED = "has a folder that cannot be listed ({})"
+UNREACHABLE = "cannot be looked up ({})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,10 +67,16 @@ def _folder(folder: Path, walk: Walk) -> Iterator[Discovered]:
 
 
 def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
-    if path.is_dir():
-        yield from _folder(path, walk)
-    elif not path.exists():
+    try:
+        mode = path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
         yield Problem(path, MISSING)
+        return
+    except OSError as error:
+        yield Problem(path, UNREACHABLE.format(error.strerror))
+        return
+    if stat.S_ISDIR(mode):
+        yield from _folder(path, walk)
     elif not is_pdf(path):
         yield Problem(path, NOT_PDF)
     else:
