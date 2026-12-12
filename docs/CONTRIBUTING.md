@@ -8,7 +8,7 @@ and its one required check, `gate`, passes only when all of them did.
 `main` takes changes only through pull requests, and only once `gate` has passed on a branch that is up to date
 with `main` (a ruleset in the repository's settings): what merges is what was tested.
 
-- `lint`: pre-commit on every file: ruff (every rule) and ruff format, prettier, Biome (every rule group) for the dashboard's page, gitleaks, codespell, actionlint, zizmor, validate-pyproject, the workflows' schemas; module and class size, immutable module values, dead code and duplicated functions (`tools/`); the generated font; import-linter's architecture contracts.
+- `lint`: pre-commit on every file: ruff (every rule) and ruff format, prettier, Biome (every rule group) for the dashboard's page, gitleaks, codespell, actionlint, zizmor, validate-pyproject, the workflows' schemas; no inline suppression of a check; module and class size, immutable module values, dead code and duplicated functions (`tools/`); the generated font; import-linter's architecture contracts.
 - `types`: basedpyright in its strictest mode over code, tests and tools, for Linux, macOS and Windows at the oldest and newest Python.
 - `tests-3.12` to `tests-3.15`: every test in parallel, each with a time limit, warnings as errors, 100% line and branch coverage.
 - `lowest`: the tests with the lowest versions of the dependencies `pyproject.toml` allows.
