@@ -1,5 +1,7 @@
 import threading
+import weakref
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ocrlayer.app.desk import Desk
@@ -8,6 +10,7 @@ from ocrlayer.app.events import Cancelled, Event, Failed, Finished, Found, Loade
 from ocrlayer.app.inbox import Cancel, Inbox, Submit, Tell, Use
 from ocrlayer.app.intake import QUEUED, Intake
 from ocrlayer.app.lazy import LazyReader
+from ocrlayer.app.ports import Pages
 from ocrlayer.core.settings import Settings
 from tests.fakes import FakeReader, ListPages
 from tests.pdfs import scanned
@@ -213,3 +216,34 @@ def test_a_file_of_a_cancelled_run_can_be_queued_again(tmp_path: Path) -> None:
     intake.add(2, (source,))
     assert Found(2, source) in events
     assert intake.next_file() == (2, source)
+
+
+@dataclass(slots=True, weakref_slot=True)
+class Cyclic:
+    reader: FakeReader = field(default_factory=lambda: FakeReader({}, device="cuda"))
+    me: list[object] = field(default_factory=list[object])
+    model: str = "cyclic"
+    longest: int = 200
+    batch: int = 1
+
+    @property
+    def device(self) -> str:
+        return self.reader.device
+
+    def read(self, pages: Pages, /) -> None:
+        self.reader.read(pages)
+
+
+def test_a_model_dropped_for_another_device_is_freed_at_once() -> None:
+    held: list[weakref.ref[Cyclic]] = []
+
+    def load(_: Settings) -> Cyclic:
+        made = Cyclic()
+        made.me.append(made)
+        held.append(weakref.ref(made))
+        return made
+
+    lazy = LazyReader("m", 200, load, heard()[1], Settings())
+    assert lazy.device == "cuda"
+    lazy.use("cpu")
+    assert held[0]() is None

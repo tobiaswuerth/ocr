@@ -1,5 +1,4 @@
 import importlib
-from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -27,7 +26,7 @@ def test_the_graphed_flash_engine_reads_what_the_eager_engine_reads(tiny: Path, 
 
 
 def test_compiling_is_offered_where_triton_is() -> None:
-    assert FASTER is (COMPILED if find_spec("triton") is not None else None)
+    assert FASTER is COMPILED
 
 
 def test_switching_to_the_compiled_step_mid_read_changes_no_text(tiny: Path) -> None:
@@ -70,3 +69,10 @@ def test_the_real_model_reads_a_typed_page_with_the_gpu_full() -> None:
 def test_loading_the_flash_kernel_prints_no_triton_warning(caplog: pytest.LogCaptureFixture) -> None:
     _ = importlib.reload(flop_counter)
     assert [record.getMessage() for record in caplog.records if record.name == flop_counter.__name__] == []
+
+
+def test_measuring_the_workspace_hands_back_every_byte_it_took(tiny: Path) -> None:
+    planned = layout(tiny, flash, "cuda", torch.bfloat16)
+    before = torch.cuda.memory_allocated()
+    _ = CUDA_BUDGET.reserve(planned, MACHINE, Image.new("RGB", (LONGEST, LONGEST), "white"))
+    assert torch.cuda.memory_allocated() == before

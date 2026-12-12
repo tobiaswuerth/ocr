@@ -100,6 +100,7 @@ class Engine:
         return captured
 
     def switch(self, runner: Runner) -> None:
+        del self._advance  # with its CUDA graph and memory pool, before the next ones are captured
         self._advance = self._captured(runner)
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:

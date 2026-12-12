@@ -30,7 +30,7 @@ class _Results:
     def wake(self) -> None:
         self._done.put(None)
 
-    def done(self, timeout: float | None) -> list[tuple[Work, str]]:
+    def done(self, timeout: float) -> list[tuple[Work, str]]:
         try:
             found = [self._done.get(timeout=timeout)]
         except queue.Empty:
@@ -118,7 +118,8 @@ class Reading:
 
     @property
     def busy(self) -> bool:
-        return self._out > 0
+        worker = self._worker
+        return self._out > 0 or (worker is not None and not worker.done())
 
     def phases(self) -> list[Phase]:
         told = self._queue.told
@@ -140,7 +141,7 @@ class Reading:
         self._worker = self._executor.submit(_serve, self._reader, self._queue)
         return True
 
-    def landed(self, timeout: float | None) -> list[tuple[Work, str]] | None:
+    def landed(self, timeout: float) -> list[tuple[Work, str]] | None:
         worker = self._worker
         found = self._queue.results.done(timeout if worker is not None and not worker.done() else 0)
         if found:

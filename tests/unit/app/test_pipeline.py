@@ -18,8 +18,6 @@ MARK = Loading("mark")
 
 @dataclass(slots=True)
 class HoldingReader:
-    """Takes every page it is offered and gives none back until released."""
-
     model: str = "holding"
     device: str = "fake"
     longest: int = 200
@@ -123,3 +121,19 @@ def test_the_reader_is_told_how_many_pages_are_expected(tmp_path: Path) -> None:
         _ = inbox.submit([tmp_path])
         assert heard.wait_for(lambda events: Finished(1) in events)
     assert reader.expected[0] == 3
+
+
+def test_a_device_chosen_after_a_cancel_waits_for_the_reader_still_running(tmp_path: Path) -> None:
+    _ = scanned(tmp_path / "a.pdf", 40, 40)
+    reader, heard, inbox = HoldingReader(), Heard(), Inbox()
+    with running(reader, heard, inbox):
+        _ = inbox.submit([tmp_path])
+        assert reader.holding.wait(PATIENCE_SECONDS)
+        inbox.cancel(1)
+        assert heard.wait_for(lambda events: Finished(1) in events)
+        inbox.use("cpu")
+        inbox.tell(MARK)
+        assert heard.wait_for(lambda events: MARK in events)
+        assert reader.uses == []
+        reader.release.set()
+        assert heard.wait_for(lambda _: reader.uses == ["cpu"])

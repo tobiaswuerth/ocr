@@ -1,3 +1,4 @@
+import gc
 import threading
 import time
 from collections.abc import Callable
@@ -46,8 +47,13 @@ class LazyReader:
     def use(self, device: str) -> None:
         with self._lock:
             self._settings = replace(self._settings, device=device)
-            if self._loaded is not None and self._loaded.device != device:
+            stale = self._loaded is not None and self._loaded.device != device
+            if stale:
                 self._loaded = None
+        if stale:
+            # A model's engine refers to itself, so only the cyclic collector frees its memory, and soon is not enough:
+            # the next model may load onto the same GPU.
+            _ = gc.collect()
 
     @property
     def device(self) -> str:
