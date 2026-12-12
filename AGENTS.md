@@ -17,5 +17,7 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
   - Ruff N802 off in `typings/` alone: stubs spell the libraries' names; `tests/tools/test_stubs.py` checks them.
   - Python 3.15 is supported; pytest ignores the DeprecationWarning `kernels` raises there for three of its classes,
     each by its text.
+  - pytest ignores PyTorch's warning that a virtual Mac's GPU lacks Metal 2.0, by its text: GitHub's macOS runners
+    raise it when transformers is imported.
   - `src/ocrlayer/inference/cuda.py` runs only on an NVIDIA GPU: the other sessions leave it out of coverage, and the
     local `gpu` session tests it on the real GPU and covers it in full. Keep every CUDA-only line in that module.
