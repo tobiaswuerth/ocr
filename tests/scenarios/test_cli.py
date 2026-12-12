@@ -321,3 +321,11 @@ def test_a_folder_that_refuses_new_files_fails_its_file_at_once(tmp_path: Path) 
     assert done.code == FAILED
     assert f"failed {Path('locked', 'a.pdf')}: it cannot be written to a_OCR.pdf" in done.said
     assert (tmp_path / "b_OCR.pdf").is_file()
+
+
+def test_a_folder_named_like_the_output_is_no_output(tmp_path: Path) -> None:
+    _ = pdf_of(tmp_path / "x.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    (tmp_path / "x_OCR.pdf").mkdir()
+    done = run(tmp_path)
+    assert done.code == FAILED
+    assert "failed x.pdf: it cannot be written to x_OCR.pdf" in done.said

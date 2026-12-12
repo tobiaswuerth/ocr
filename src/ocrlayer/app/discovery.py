@@ -36,7 +36,7 @@ type Walk = Callable[..., Iterator[tuple[str, list[str], list[str]]]]
 
 
 def has_output(source: Path) -> bool:
-    return os.access(output_of(source), os.F_OK)
+    return output_of(source).is_file()
 
 
 def _file(path: Path) -> Discovered:
