@@ -42,8 +42,9 @@ class _Font:
 
 
 def _font(pdf: pikepdf.Pdf) -> _Font:
-    program = pdf.make_stream(FONT_FILE.read_bytes())
-    program.Length1 = len(FONT_FILE.read_bytes())
+    font_file = FONT_FILE.read_bytes()
+    program = pdf.make_stream(font_file)
+    program.Length1 = len(font_file)
     descriptor = Dictionary(
         Type=Name.FontDescriptor,
         FontName=Name(FONT_NAME),

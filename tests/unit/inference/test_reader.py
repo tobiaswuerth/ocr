@@ -126,7 +126,7 @@ def test_the_reader_compiles_when_seconds_a_page_times_pages_expected_repay_comp
     tiny: Path, *, expected: int, compiles: bool
 ) -> None:
     ticks = itertools.count(100, 10)
-    counted = Counted()
-    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", counted.runner(), lambda: float(next(ticks)))
-    reader.read(ListPages(list(PAGES), expected=expected))
-    assert bool(counted.wrapped) is compiles
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", Counted().runner(), lambda: float(next(ticks)))
+    pages = ListPages(list(PAGES), expected=expected)
+    reader.read(pages)
+    assert pages.told == ([Phase.COMPILING, Phase.READING] if compiles else [])

@@ -14,6 +14,7 @@ from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
 
 WAIT = 5.0
+SETTLE_TRIES = 3
 BOOK = Path("/shelf/book.pdf")
 
 
@@ -53,8 +54,9 @@ def started(reader: Held, *orders: int, outlook: Outlook | None = None) -> Readi
 
 
 def settled(reading: Reading) -> None:
-    while reading.landed(WAIT) is None:
-        pass
+    for _ in range(SETTLE_TRIES):
+        if reading.landed(WAIT) is not None:
+            return
 
 
 def test_a_reader_that_ends_before_giving_back_a_page_it_took_is_an_error() -> None:
