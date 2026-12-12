@@ -18,8 +18,8 @@ with `main` (a ruleset in the repository's settings): what merges is what was te
 - `package`: builds the sources and the wheel, checks what they hold and `twine check`s them, installs the wheel into a clean environment and runs `ocr` there on a PDF, which must not load the model.
 
 Every scenario in `tests/scenarios` runs through the real entry points (`ocrlayer.interfaces.cli.main` and
-`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/unit/inference/test_tiny_model.py` runs the real
-transformers classes on a tiny model built from scratch, so no test downloads anything.
+`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/tiny.py` builds a tiny LightOnOCR from scratch, which
+`tests/unit/inference` runs through the real transformers classes, so no test downloads anything.
 
 Generated files are never edited by hand: `python -m tools font --write` makes the glyphless font, and
 `python -m tools art --write` draws the app icon (`icon.png`, `icon.ico`) and `docs/header.svg` from one set of
@@ -45,7 +45,8 @@ your changes on an NVIDIA GPU, install the checkout as an editable tool with a C
   expects (`app/outlook.py`) would save more than compiling costs.
 - `app`: the pipeline. The PDF thread renders pages ahead into a queue that the reader's worker thread takes pages
   from whenever a slot frees up, and it writes each file as soon as all its pages are read.
-- `interfaces`: the CLI and the dashboard (pywebview: the system's web view, HTML and CSS, no JavaScript of ours).
+- `interfaces`: the CLI and the dashboard (pywebview: the system's web view showing a page of HTML and CSS, which
+  Python fills in through one-line scripts).
 
 ## Speed
 
@@ -70,6 +71,8 @@ would have cost 5 s more than it saved; for a book of a few hundred pages it sav
 ## Releasing
 
 1. Once, on PyPI: add a trusted publisher for this repository, workflow `release.yml`, environment `pypi`.
-2. Raise `version` in `pyproject.toml` and move the changelog's entries under `## [X.Y.Z] - YYYY-MM-DD`.
+2. Raise `version` in `pyproject.toml` and move the changelog's entries under a heading of exactly
+   `## [X.Y.Z] - YYYY-MM-DD`: the release takes its notes from that section and refuses a version without one.
 3. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
    publishes them to PyPI and makes a tagged GitHub release with the changelog's section as its notes.
+   With a required reviewer on the `pypi` environment (Settings → Environments), the upload waits for their approval.

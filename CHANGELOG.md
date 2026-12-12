@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
 - `ocr PATH...`: reads PDFs, and folders of them, with LightOnOCR-3-1B and writes `X_OCR.pdf` next to each
@@ -19,3 +21,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   on NVIDIA GPUs, replays decoding as CUDA graphs with flash attention: about nine times as fast as transformers'
   batched `generate` on an RTX 4090. It compiles the decoding step with `torch.compile` when the pages still to read
   would save more time than compiling costs (Triton comes with `triton-windows` on Windows).
+- Type information for the `ocrlayer` package (`py.typed`).
+
+[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/tobiaswuerth/ocr/releases/tag/v0.1.0

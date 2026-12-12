@@ -32,7 +32,7 @@ With pip, install PyTorch for your GPU first ([pytorch.org](https://pytorch.org/
 `pip install ocr-layers`. Without a GPU, ocr-layers runs on the CPU, slowly: minutes per page.
 
 The dashboard uses your system's web view: WebView2 on Windows (built in), WebKit on macOS, and GTK or Qt on Linux
-(`pip install pywebview[qt]` if neither is installed).
+(`pip install 'pywebview[qt]'`, or `uv tool install ocr-layers --with 'pywebview[qt]'`, if neither is installed).
 
 ## Use
 
@@ -99,12 +99,12 @@ pages a minute) against 13 min 50 s with transformers' own batched `generate`, w
 
 ## Files
 
-| File                                                                                                                                     | Written by                              | Removed                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `X_OCR.pdf` next to `X.pdf`                                                                                                              | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                     |
-| `.X_OCR.*.partial` next to `X.pdf`                                                                                                       | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; only a power loss can leave one, which can be deleted |
-| The model, in the Hugging Face cache (`HF_HOME`)                                                                                         | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                      |
-| Compiled kernels, in PyTorch's inductor cache (`TORCHINDUCTOR_CACHE_DIR`; by default a `torchinductor_*` folder in the temporary folder) | a run that compiles                     | never by ocr-layers; deleting it only makes the next compile slower                                     |
+| File                                                                                                                                     | Written by                              | Removed                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `X_OCR.pdf` next to `X.pdf`                                                                                                              | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                                                     |
+| `.X_OCR.*.partial` next to `X.pdf`                                                                                                       | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; a power loss, or closing the dashboard mid-write, can leave one, which can be deleted |
+| The model, in the Hugging Face cache (`HF_HOME`)                                                                                         | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                                                      |
+| Compiled kernels, in PyTorch's inductor cache (`TORCHINDUCTOR_CACHE_DIR`; by default a `torchinductor_*` folder in the temporary folder) | a run that compiles                     | never by ocr-layers; deleting it only makes the next compile slower                                                                     |
 
 ## Development
 
