@@ -25,5 +25,5 @@ def test_an_nvidia_gpu_a_cpu_build_of_pytorch_cannot_use_is_pointed_out(
 
 
 def test_an_nvidia_driver_is_known_by_its_nvidia_smi_on_the_path() -> None:
-    assert nvidia_driver(lambda name: f"/usr/bin/{name}")
+    assert nvidia_driver(lambda name: "/usr/bin/nvidia-smi" if name == "nvidia-smi" else None)
     assert not nvidia_driver(lambda _: None)

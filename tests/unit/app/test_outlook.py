@@ -52,3 +52,10 @@ def test_cancelled_files_are_no_longer_expected() -> None:
     assert outlook.expected == 10
     outlook(Cancelled(1, NOTES))
     assert outlook.expected == 0
+
+
+def test_a_file_that_fails_mid_read_takes_its_unread_pages_out_of_the_outlook() -> None:
+    outlook = outlook_after(Found(1, BOOK), Started(1, BOOK, 10, 10), *(PageRead(1, BOOK, read) for read in (1, 2, 3)))
+    assert outlook.expected == 7
+    outlook(Failed(1, BOOK, "cannot be written"))
+    assert outlook.expected == 0

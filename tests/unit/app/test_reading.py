@@ -1,6 +1,7 @@
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import override
 
 import pytest
 from PIL import Image
@@ -113,5 +114,38 @@ def test_dropping_a_job_takes_its_pages_back_and_leaves_the_rest() -> None:
     reading.drop(frozenset({1}))
     assert reading.launch()
     assert reader.started.wait(WAIT)
+    reader.proceed.set()
+    assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]
+
+
+def test_the_reader_is_kept_two_batches_ahead() -> None:
+    reading = Reading(Held(batch=2), Outlook())
+    added = 0
+    while reading.has_room():
+        reading.add(work(added))
+        added += 1
+    assert added == 4
+
+
+@dataclass(slots=True)
+class HeldTwo(Held):
+    @override
+    def read(self, pages: Pages, /) -> None:
+        taken = [pages.take(), pages.take()]
+        self.started.set()
+        _ = self.proceed.wait(WAIT)
+        for each in taken:
+            if each is not None:
+                pages.give(each[0], "text")
+
+
+def test_dropping_a_job_while_the_reader_holds_its_page_keeps_the_other_jobs_page() -> None:
+    reader = HeldTwo()
+    reading = Reading(reader, Outlook())
+    reading.add(work(0))
+    reading.add(Work(2, 0, Image.new("RGB", (4, 4)), 1))
+    assert reading.launch()
+    assert reader.started.wait(WAIT)
+    reading.drop(frozenset({1}))
     reader.proceed.set()
     assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]

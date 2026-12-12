@@ -18,7 +18,7 @@ def _share(done: int, total: int) -> float:
     return 100 * done / total if total else 100.0
 
 
-def _bar(done: int, total: int, *, waiting: bool = False) -> str:
+def _bar(done: int, total: int, *, waiting: bool) -> str:
     kind = "bar waiting" if waiting else "bar"
     return f'<div class="{kind}"><span style="width:{_share(done, total):.1f}%"></span></div>'
 

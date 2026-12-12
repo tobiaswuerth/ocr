@@ -113,7 +113,20 @@ def test_the_reader_compiles_only_when_the_pages_expected_repay_it(
 
 
 def test_a_page_no_longer_wanted_frees_its_slot_for_the_next(tiny: Path) -> None:
-    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None)
+    every = ListPages([*PAGES, *PAGES])
+    LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None).read(every)
     pages = ListPages([*PAGES, *PAGES], unwanted=frozenset({0}))
-    reader.read(pages)
-    assert sorted(pages.given) == [1, 2, 3]
+    LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None).read(pages)
+    assert pages.given == {key: every.given[key] for key in (1, 2, 3)}
+    assert all(isinstance(text, str) for text in every.given.values())
+
+
+@pytest.mark.parametrize("expected, compiles", [(47, True), (46, False)])
+def test_the_reader_compiles_when_seconds_a_page_times_pages_expected_repay_compiling(
+    tiny: Path, *, expected: int, compiles: bool
+) -> None:
+    ticks = itertools.count(100, 10)
+    counted = Counted()
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", counted.runner(), lambda: float(next(ticks)))
+    reader.read(ListPages(list(PAGES), expected=expected))
+    assert bool(counted.wrapped) is compiles
