@@ -28,6 +28,7 @@ PAGE_ONE = """![title](100,50,900,80) # Chapter One
 """
 PAGE_TWO = "![text](100,100,500,120) Second page text."
 ANSWERS = {40: PAGE_ONE, 80: PAGE_TWO}
+LONG_NATIVE = "A born digital page whose own text is long enough to need no reading"
 
 
 @dataclass(slots=True)
@@ -296,3 +297,15 @@ def test_the_output_names_the_tool_and_model_that_made_it(tmp_path: Path) -> Non
     assert done.code == 0
     with pikepdf.open(tmp_path / "a_OCR.pdf") as pdf:
         assert str(pdf.docinfo[pikepdf.Name(NOTE_KEY)]) == f"ocr-layers 0.1.0 with {MODEL}"
+
+
+def test_a_name_the_console_cannot_show_is_shown_replaced_and_the_run_goes_on(tmp_path: Path) -> None:
+    for name in ("a.pdf", "notes \u2713.pdf", "z.pdf"):
+        _ = pdf_of(tmp_path / name, [Sheet(text=((72, 700, LONG_NATIVE),))])
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
+    assert main([str(tmp_path)], Loads(FakeReader(ANSWERS)), out) == OK
+    out.flush()
+    said = raw.getvalue().decode("cp1252")
+    assert "notes ?.pdf -> notes ?_OCR.pdf" in said
+    assert said.endswith("3 written, 0 skipped, 0 failed\n")

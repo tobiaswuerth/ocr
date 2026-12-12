@@ -1,4 +1,5 @@
 import argparse
+import io
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -55,6 +56,8 @@ def main(
     except SystemExit as stopped:
         return OK if stopped.code == 0 else USAGE
     settings = Settings(device=asked.device, batch=asked.batch)
+    if isinstance(out, io.TextIOWrapper):
+        out.reconfigure(errors="replace")
     terminal = Terminal(out, live=out.isatty(), here=Path.cwd())
     reader = LazyReader(MODEL, lambda: load(settings), terminal)
     pipeline = Pipeline(reader, terminal)
