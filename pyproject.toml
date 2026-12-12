@@ -1,0 +1,258 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ocr-layers"
+version = "0.1.0"
+description = "Local OCR for PDFs and whole books: adds a clean, searchable text layer (Markdown tables, LaTeX math, figure descriptions) that AI agents and RAG read well. Runs LightOnOCR on your own GPU or CPU, with a CLI and a drag-and-drop dashboard."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Tobias Würth" }]
+requires-python = ">=3.12"
+dependencies = [
+    "torch>=2.14",  # older releases have advisories known against them
+    "torchvision>=0.29",  # the model's image processor needs it; it must match torch (0.29 is 2.14's)
+    "transformers>=5.26",  # LightOnOCR-3 and processor_kwargs in apply_chat_template: the release tested with it
+    "pillow>=12",  # pages as images, as transformers takes them
+    "pypdfium2>=5.8",  # reads and renders pages
+    "pikepdf>=10.3",  # writes the text layer
+    "pywebview>=6.2",  # the dashboard's window: the system's own web view
+]
+keywords = [
+    "ocr",
+    "pdf",
+    "searchable-pdf",
+    "text-layer",
+    "pdf-ocr",
+    "local-ocr",
+    "offline",
+    "vision-language-model",
+    "lightonocr",
+    "document-parsing",
+    "scanned-documents",
+    "books",
+    "ai-agents",
+    "rag",
+    "llm",
+    "markdown",
+    "latex",
+    "gpu",
+    "cuda",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
+    "Intended Audience :: Education",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Multimedia :: Graphics :: Capture :: Scanners",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Text Processing :: General",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/tobiaswuerth/ocr"
+Documentation = "https://github.com/tobiaswuerth/ocr#readme"
+Source = "https://github.com/tobiaswuerth/ocr"
+Issues = "https://github.com/tobiaswuerth/ocr/issues"
+Changelog = "https://github.com/tobiaswuerth/ocr/blob/main/CHANGELOG.md"
+
+[project.scripts]
+ocr = "ocrlayer.interfaces.cli:main"
+
+[project.gui-scripts]
+ocr-ui = "ocrlayer.interfaces.ui.app:main"
+
+[dependency-groups]
+gate = ["nox==2026.10.20"]
+dev = [
+    "basedpyright>=1.40",
+    "fonttools>=4.60",  # makes the glyphless font (tools/font.py)
+    "hypothesis>=6.150",
+    "import-linter>=2.17",
+    "pre-commit>=4.7",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "pytest-timeout>=2.4",
+    "pytest-xdist>=3.8",
+    "tokenizers>=0.23.1",  # builds the tiny model's vocabulary (tests/tiny.py)
+]
+
+[tool.uv]
+default-groups = ["dev", "gate"]
+required-version = "==0.13.9"
+# Releases younger than a week are left out until they have been around that long: move the date on upgrading.
+exclude-newer = "2026-12-05T00:00:00Z"
+
+[tool.uv.sources]
+# CPU builds keep CI and development lean; an install for a GPU takes the build its installer picks (README).
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.hatch.build.targets.sdist]
+include = ["src/ocrlayer", "tests", "LICENSE", "README.md", "CHANGELOG.md"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ocrlayer"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "."]
+
+[tool.ruff.format]
+line-ending = "lf"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D",  # docstrings restate the code; comments say only what the code cannot (the owner's decision, AGENTS.md)
+    "CPY001",  # the license is in LICENSE
+    "COM812",  # conflicts with the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+# Stubs spell the libraries' own camelCase names (setupGlyphOrder, FPDFText_GetUnicode); tests/tools/test_stubs.py
+# checks each against the library. Approved by the owner.
+"typings/**" = ["N802"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"unittest.mock".msg = "pass a fake through a port instead of patching"
+"time.monotonic".msg = "it ticks every 16 ms on Windows: use time.perf_counter"
+"os.rename".msg = "it fails on Windows where the target exists: use os.replace"
+
+[tool.ruff.lint.flake8-pytest-style]
+parametrize-names-type = "csv"
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-statements = 50
+max-branches = 10
+max-public-methods = 10
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.basedpyright]
+include = ["src", "tests", "tools", "noxfile.py"]
+pythonVersion = "3.12"
+typeCheckingMode = "all"
+
+reportImplicitOverride = "error"
+
+[tool.importlinter]
+root_packages = ["ocrlayer"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: interfaces over app over the adapters over the core"
+type = "layers"
+layers = ["ocrlayer.interfaces", "ocrlayer.app", "ocrlayer.pdf | ocrlayer.inference", "ocrlayer.core"]
+
+[[tool.importlinter.contracts]]
+name = "The core does no I/O and uses no library of an adapter"
+type = "forbidden"
+source_modules = ["ocrlayer.core"]
+forbidden_modules = ["pypdfium2", "pikepdf", "torch", "transformers", "PIL", "webview", "os", "io", "subprocess", "socket", "shutil", "tempfile"]
+
+[[tool.importlinter.contracts]]
+name = "pypdfium2 is used by the page reader alone"
+type = "forbidden"
+source_modules = [
+    "ocrlayer.app",
+    "ocrlayer.core",
+    "ocrlayer.inference",
+    "ocrlayer.interfaces",
+    "ocrlayer.pdf.content",
+    "ocrlayer.pdf.draft",
+    "ocrlayer.pdf.stripping",
+]
+forbidden_modules = ["pypdfium2"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "pikepdf is used by the PDF writer alone"
+type = "forbidden"
+source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.inference", "ocrlayer.interfaces", "ocrlayer.pdf.content", "ocrlayer.pdf.pages"]
+forbidden_modules = ["pikepdf"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "torch and transformers are used by the inference adapter alone"
+type = "forbidden"
+source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.pdf", "ocrlayer.interfaces"]
+forbidden_modules = ["torch", "transformers"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "pywebview is used by the dashboard's window alone"
+type = "forbidden"
+source_modules = [
+    "ocrlayer.app",
+    "ocrlayer.core",
+    "ocrlayer.pdf",
+    "ocrlayer.inference",
+    "ocrlayer.interfaces.cli",
+    "ocrlayer.interfaces.terminal",
+    "ocrlayer.interfaces.ui.board",
+    "ocrlayer.interfaces.ui.view",
+]
+forbidden_modules = ["webview"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "No import cycles between sibling modules"
+type = "acyclic_siblings"
+ancestors = ["ocrlayer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib"]
+filterwarnings = [
+    "error",
+    # kernels (transformers imports it) builds three classes in a way Python 3.15 deprecates; ocr-layers is
+    # unaffected. These exact messages alone, approved by the owner; remove once kernels no longer raises them.
+    "ignore:type builtins\\.Backend has multiple Py_tp_repr:DeprecationWarning",
+    "ignore:type builtins\\.BuildLayout has multiple Py_tp_repr:DeprecationWarning",
+    "ignore:type builtins\\.DigestAlgorithm has multiple Py_tp_repr:DeprecationWarning",
+]
+timeout = 10  # the slowest test takes about 1 s here; CI runners are slower
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["ocrlayer", "tools"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
+
+[tool.codespell]
+skip = "uv.lock"

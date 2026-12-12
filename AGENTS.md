@@ -1,0 +1,18 @@
+# ocr-layers: notes for agents
+
+PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repository github.com/tobiaswuerth/ocr.
+
+- Gate: `uv run --locked --only-group gate nox` (sessions lint, types, tests-3.12, tests-3.15, lowest, package; CI
+  runs tests on every supported Python and platform). Green means it exited 0.
+- Supported: Python 3.12 to 3.15 on Linux (x86_64, arm64), macOS (arm64) and Windows (x86_64).
+- Layers (import-linter, pyproject.toml): `interfaces` over `app` over `pdf` and `inference` over `core`. The core
+  does no I/O. pypdfium2 lives in `pdf.pages`, pikepdf in `pdf.draft` and `pdf.stripping`, torch and transformers in
+  `inference`, pywebview in `interfaces.ui.window` and `interfaces.ui.app`.
+- The real model never runs in the gate: `tests/tiny.py` builds a tiny LightOnOCR from scratch, and
+  `tests/fakes.py` reads pages by their background shade.
+- Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`; never edit it.
+- Ruff rule COM812 is off: it conflicts with the formatter.
+- Decisions of the owner:
+  - Ruff D (docstrings restate the code) and CPY001 (the license is in LICENSE) off.
+  - Ruff N802 off in `typings/` alone: stubs spell the libraries' names; `tests/tools/test_stubs.py` checks them.
+  - Python 3.15 is supported; pytest ignores the one DeprecationWarning `kernels` raises there, by its text.

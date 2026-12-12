@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ocr-layers</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>ocr-layers</h1>
+      <span id="status" class="status">Ready</span>
+    </header>
+    <main>
+      <section id="drop" class="drop">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+        <p class="lead">Drop PDFs or folders here</p>
+        <p class="hint">Each file gets a searchable copy named <code>…_OCR.pdf</code> next to it.</p>
+        <div class="actions">
+          <button id="add-files" type="button">Add files…</button>
+          <button id="add-folder" type="button">Add folder…</button>
+        </div>
+      </section>
+      <div id="runs" class="runs">
+        <p class="empty">Nothing read yet. Drop a PDF or a folder above.</p>
+      </div>
+    </main>
+  </body>
+</html>

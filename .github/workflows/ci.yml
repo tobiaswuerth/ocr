@@ -1,0 +1,95 @@
+name: CI
+
+# Every job runs a session of the gate (noxfile.py), as `uv run --locked --only-group gate nox` runs it locally.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # each commit of main keeps its run: it may be a release
+
+env:
+  NOX: uv run --locked --only-group gate nox
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    env:
+      PYTHON: "3.12"
+      SESSION: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps: &prepare
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          python-version: ${{ env.PYTHON }}
+          enable-cache: true
+      - run: $NOX -s "$SESSION"
+
+  types:
+    env:
+      PYTHON: "3.12"
+      SESSION: types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps: *prepare
+
+  test:
+    env:
+      PYTHON: ${{ matrix.python }}
+      SESSION: tests-${{ matrix.python }}
+    name: test (${{ matrix.os }}, ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: *prepare
+
+  lowest:
+    env:
+      PYTHON: "3.12"
+      SESSION: lowest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *prepare
+
+  package:
+    env:
+      PYTHON: "3.12"
+      SESSION: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps: *prepare
+
+  gate:
+    # The one required check: every job of the matrix and every other session passed.
+    if: always()
+    needs: [lint, types, test, lowest, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every session of the gate passed
+        env:
+          LINT: ${{ needs.lint.result }}
+          TYPES: ${{ needs.types.result }}
+          TEST: ${{ needs.test.result }}
+          LOWEST: ${{ needs.lowest.result }}
+          PACKAGE: ${{ needs.package.result }}
+        run: >-
+          test "$LINT" = success && test "$TYPES" = success && test "$TEST" = success &&
+          test "$LOWEST" = success && test "$PACKAGE" = success

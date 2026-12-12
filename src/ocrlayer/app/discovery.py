@@ -1,0 +1,80 @@
+import os
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from ocrlayer.core.naming import is_output, is_pdf, output_of
+
+MISSING = "does not exist"
+NOT_PDF = "is not a PDF"
+IS_OUTPUT = "is an OCR output itself"
+HAS_OUTPUT = "has an OCR output already ({})"
+UNLISTED = "has a folder that cannot be listed ({})"
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    path: Path
+
+
+@dataclass(frozen=True, slots=True)
+class Skip:
+    path: Path
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class Problem:
+    path: Path
+    problem: str
+
+
+type Discovered = Candidate | Skip | Problem
+
+
+type Walk = Callable[..., Iterator[tuple[str, list[str], list[str]]]]
+
+
+def has_output(source: Path) -> bool:
+    return os.access(output_of(source), os.F_OK)
+
+
+def _file(path: Path) -> Discovered:
+    if is_output(path):
+        return Skip(path, IS_OUTPUT)
+    if has_output(path):
+        return Skip(path, HAS_OUTPUT.format(output_of(path).name))
+    return Candidate(path)
+
+
+def _folder(folder: Path, walk: Walk) -> Iterator[Discovered]:
+    errors: list[OSError] = []
+    for root, folders, names in walk(folder, onerror=errors.append):
+        folders.sort()
+        for name in sorted(names):
+            path = Path(root, name)
+            if is_pdf(path) and not is_output(path):
+                yield _file(path)
+    for error in errors:
+        yield Problem(folder, UNLISTED.format(error))
+
+
+def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
+    if path.is_dir():
+        yield from _folder(path, walk)
+    elif not path.exists():
+        yield Problem(path, MISSING)
+    elif not is_pdf(path):
+        yield Problem(path, NOT_PDF)
+    else:
+        yield _file(path)
+
+
+def discovered(paths: Iterable[Path], walk: Walk = os.walk) -> Iterator[Discovered]:
+    seen: set[Path] = set()
+    for path in paths:
+        for found in _given(path.absolute(), walk):
+            key = Path(os.path.normcase(found.path.resolve()))
+            if key not in seen:
+                seen.add(key)
+                yield found

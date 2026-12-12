@@ -1,0 +1,106 @@
+default_install_hook_types: [pre-commit, pre-merge-commit]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: [--enforce-all] # every file: CI's run over all files adds none, so the hook checked none
+        exclude: ^uv\.lock$ # written by uv, as large as the dependencies make it
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: fix-byte-order-marker # Windows PowerShell 5.1 writes UTF-8 with one
+      - id: detect-private-key
+
+  # Credentials, keys and tokens in any file.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # The layout of everything that is no Python: the dashboard's page and style, the workflows, the docs.
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: 82ec50716e4107c0131e9d07e4c115d8973d6892 # frozen: v3.10.2
+    hooks:
+      - id: prettier
+        types_or: [html, css, yaml, markdown, json]
+
+  # The project's own checks run in its locked environment: the gate's lint session, or `uv run pre-commit`.
+  - repo: local
+    hooks:
+      - id: biome
+        name: lint of the dashboard's page and style, every rule group as an error
+        entry: biome lint --error-on-warnings --no-errors-on-unmatched
+        language: node
+        additional_dependencies: ["@biomejs/biome@2.6.10"]
+        types_or: [html, css]
+      - id: shape
+        name: module and class size, immutable module values
+        entry: python -m tools shape
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: dead
+        name: every name of the package reached from an entry point
+        entry: python -m tools dead
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: imports
+        name: every imported distribution declared in pyproject.toml
+        entry: python -m tools imports
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: twins
+        name: no function written twice
+        entry: python -m tools twins
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: font
+        name: the glyphless font is what tools/font.py makes
+        entry: python -m tools font
+        language: system
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: 17e12779811926f000bdfa1795f9e3735dd71ac3 # frozen: 0.26
+    hooks:
+      - id: validate-pyproject
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: a76b92851fc9eede9f9bc4073eb55202f34eb0df # frozen: 0.39.0
+    hooks:
+      - id: check-github-workflows
+      - id: check-dependabot
+
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: 805f85e558841bf4d852335e036b33d2b26be1cc # frozen: v1.7.12.25
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: 57b21406f092110c18776e39b0bda50d37c945c8 # frozen: v2.4.3
+    hooks:
+      - id: codespell
+
+  # The workflows' security: credentials left behind, input run as code, triggers that hand a fork's code secrets.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
+    hooks:
+      - id: zizmor

@@ -1,0 +1,258 @@
+:root {
+  --bg: rgb(247 247 248);
+  --card: rgb(255 255 255);
+  --text: rgb(28 28 30);
+  --muted: rgb(110 110 115);
+  --line: rgb(227 227 232);
+  --accent: rgb(59 110 245);
+  --accent-soft: rgb(232 238 254);
+  --good: rgb(31 157 85);
+  --bad: rgb(217 63 63);
+  --radius: 12px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: rgb(22 22 24);
+    --card: rgb(31 31 34);
+    --text: rgb(236 236 240);
+    --muted: rgb(154 154 162);
+    --line: rgb(46 46 51);
+    --accent: rgb(107 141 255);
+    --accent-soft: rgb(35 42 69);
+    --good: rgb(70 196 126);
+    --bad: rgb(255 107 107);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 18px 24px 6px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+main {
+  padding: 8px 24px 24px;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 26px 16px 20px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: center;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+body.over .drop {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.icon {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lead {
+  margin: 8px 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+code {
+  font-family: "Cascadia Code", Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--accent);
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.empty {
+  margin: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.run {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.run header {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.bar {
+  overflow: hidden;
+  height: 4px;
+  margin: 8px 0 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.file .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file .pill {
+  justify-self: end;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.file .detail {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file .bar {
+  grid-column: 1 / -1;
+}
+
+.file.reading .pill,
+.file.writing .pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.file.done .pill {
+  color: var(--good);
+}
+
+.file.failed .pill,
+.file.failed .detail {
+  color: var(--bad);
+}
+
+.more {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}

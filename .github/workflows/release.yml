@@ -1,0 +1,131 @@
+name: Release
+
+# Runs when CI has passed on a commit of main. When that commit's pyproject.toml names a version without a tag, it
+# publishes that version to PyPI and makes a GitHub release, tagging that commit. See "Releasing" in
+# docs/CONTRIBUTING.md.
+on:
+  # zizmor warns of this trigger wherever it stands: it runs with this repository's rights for any run of CI, a
+  # fork's pull request too. The `check` job's conditions keep it to main's own pushes, and nothing that run made is
+  # used but its commit.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # Only CI on a push to this repository's main counts: not a pull request, not even one from a fork's main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+      prerelease: ${{ steps.notes.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no step after it pushes with git
+          ref: ${{ github.event.workflow_run.head_sha }} # the commit CI tested, which main may have moved past
+      - name: Is this version released yet?
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          status=0  # git ls-remote --exit-code: 0 the tag is there, 2 it isn't; anything else, it couldn't tell
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
+          case $status in
+            0) echo "v$version is released already: nothing to publish."; echo "new=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "v$version is new."; echo "new=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::git ls-remote failed ($status): whether v$version is released is unknown"; exit "$status" ;;
+          esac
+      - name: Does the changelog say what this version changes?
+        id: notes
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 -m tools release notes "$VERSION" > /dev/null
+          echo "prerelease=$(python3 -m tools release prerelease "$VERSION")" >> "$GITHUB_OUTPUT"
+
+  build:
+    # The sources and the pure wheel, built from the commit CI tested and checked before anything is published.
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no step after it pushes with git
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+      - run: uv build --clear --out-dir dist
+      - run: python3 -m tools release files dist
+      - run: python3 -m tools package dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A workflow_run always runs on the default branch, so an environment rule of main only always holds: the check
+    # job's conditions are what keep a release to main's own pushes. A required reviewer on the environment, set in
+    # the repository's settings, puts one click between a merge and PyPI.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ocr-layers/
+    permissions:
+      id-token: write # trusted publishing: PyPI verifies this workflow, no token needed
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true # run again after PyPI took some of the files, this job sends the rest
+
+  github-release:
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no step after it pushes with git
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Tag the tested commit and make the GitHub release, with this version's changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          python3 -m tools release notes "$VERSION" > notes.md
+          pre=()
+          if [ "$PRERELEASE" = true ]; then pre=(--prerelease); fi
+          gh release create "v$VERSION" dist/* --target "$COMMIT" --title "v$VERSION" --notes-file notes.md "${pre[@]}"

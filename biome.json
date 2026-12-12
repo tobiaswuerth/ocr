@@ -1,0 +1,20 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": { "includes": ["src/ocrlayer/interfaces/ui/static/**"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "html": { "linter": { "enabled": true } },
+  "css": { "linter": { "enabled": true } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "a11y": "error",
+      "complexity": "error",
+      "correctness": "error",
+      "performance": "error",
+      "security": "error",
+      "style": "error",
+      "suspicious": "error"
+    }
+  }
+}
