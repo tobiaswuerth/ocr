@@ -13,7 +13,7 @@ RAG pipelines and Ctrl+F read its text.
 - **Keeps what is already good**: real text in born-digital PDFs is kept as it is; OCR only adds what is missing.
 - **Simple**: a command line tool and a small drag-and-drop dashboard. Each `X.pdf` gets an `X_OCR.pdf` next to it.
 
-![The ocr-layers dashboard](docs/dashboard.png)
+![The ocr-layers dashboard](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
 
 ## Install
 
@@ -84,7 +84,7 @@ ocr-layers reads pages with an engine of its own on top of transformers:
 
 On an RTX 4090 that another job was using at the same time, a 48-page book of dense scans took 1 min 23 s (about 35
 pages a minute) against 13 min 50 s with transformers' own batched `generate`, with the same text. See
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#speed) for how this was measured.
+[docs/CONTRIBUTING.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/CONTRIBUTING.md#speed) for how this was measured.
 
 ## Limits
 
@@ -112,8 +112,8 @@ the built package and, on a machine with an NVIDIA GPU, the CUDA path:
 uv run --locked --only-group gate nox
 ```
 
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the sessions, the design and releasing.
+See [docs/CONTRIBUTING.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/CONTRIBUTING.md) for the sessions, the design and releasing.
 
 ## License
 
-[MIT](LICENSE). The model LightOnOCR-3-1B is Apache 2.0.
+[MIT](https://github.com/tobiaswuerth/ocr/blob/main/LICENSE). The model LightOnOCR-3-1B is Apache 2.0.
