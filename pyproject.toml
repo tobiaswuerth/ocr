@@ -19,6 +19,8 @@ dependencies = [
     "pypdfium2>=5.8",  # reads and renders pages
     "pikepdf>=10.3",  # writes the text layer
     "pywebview>=6.2",  # the dashboard's window: the system's own web view
+    # torch.compile needs Triton; CUDA builds of PyTorch bring it on Linux, this build of it on Windows (3.8 is 2.14's)
+    "triton-windows>=3.8; sys_platform == 'win32'",
 ]
 keywords = [
     "ocr",

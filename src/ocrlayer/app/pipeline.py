@@ -8,6 +8,7 @@ from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.desk import Desk
 from ocrlayer.app.events import Event
 from ocrlayer.app.intake import Intake
+from ocrlayer.app.outlook import Outlook
 from ocrlayer.app.ports import Reader
 from ocrlayer.app.reading import Reading
 from ocrlayer.core.errors import ReaderError
@@ -20,9 +21,15 @@ class Pipeline:
     __slots__ = ("_desk", "_intake", "_orders", "_reading", "_stopped")
 
     def __init__(self, reader: Reader, notify: Callable[[Event], None]) -> None:
-        self._intake = Intake(notify)
-        self._desk = Desk(notify, f"{PRODUCT} {__version__} with {reader.model}", self._intake.finish)
-        self._reading = Reading(reader)
+        outlook = Outlook()
+
+        def told(event: Event) -> None:
+            outlook(event)
+            notify(event)
+
+        self._intake = Intake(told)
+        self._desk = Desk(told, f"{PRODUCT} {__version__} with {reader.model}", self._intake.finish)
+        self._reading = Reading(reader, outlook)
         self._orders = itertools.count()
         self._stopped = threading.Event()
 

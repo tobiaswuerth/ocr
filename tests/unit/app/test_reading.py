@@ -1,15 +1,19 @@
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 from PIL import Image
 
+from ocrlayer.app.events import Found, Started
+from ocrlayer.app.outlook import Outlook
 from ocrlayer.app.ports import Pages
 from ocrlayer.app.reading import STOPPED_EARLY, Reading
 from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
 
 WAIT = 5.0
+BOOK = Path("/shelf/book.pdf")
 
 
 def work(order: int) -> Work:
@@ -25,6 +29,7 @@ class Held:
     started: threading.Event = field(default_factory=threading.Event)
     proceed: threading.Event = field(default_factory=threading.Event)
     saw_stopped: list[bool] = field(default_factory=list[bool])
+    saw_expected: list[int] = field(default_factory=list[int])
     gives: bool = True
 
     def read(self, pages: Pages, /) -> None:
@@ -32,12 +37,13 @@ class Held:
         self.started.set()
         _ = self.proceed.wait(WAIT)
         self.saw_stopped.append(pages.stopped)
+        self.saw_expected.append(pages.expected)
         if taken is not None and self.gives:
             pages.give(taken[0], "text")
 
 
-def started(reader: Held, *orders: int) -> Reading:
-    reading = Reading(reader)
+def started(reader: Held, *orders: int, outlook: Outlook | None = None) -> Reading:
+    reading = Reading(reader, outlook or Outlook())
     for order in orders:
         reading.add(work(order))
     assert reading.launch()
@@ -86,3 +92,14 @@ def test_one_reader_runs_at_a_time() -> None:
     reader.proceed.set()
     assert reading.landed(WAIT) == [(work(0), "text")]
     assert reading.busy
+
+
+def test_the_reader_sees_how_many_pages_are_still_expected() -> None:
+    outlook = Outlook()
+    for event in (Found(1, BOOK), Started(1, BOOK, 9, 7)):
+        outlook(event)
+    reader = Held()
+    reading = started(reader, 0, outlook=outlook)
+    reader.proceed.set()
+    assert reading.landed(WAIT) == [(work(0), "text")]
+    assert reader.saw_expected == [7]

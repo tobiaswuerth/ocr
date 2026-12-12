@@ -14,4 +14,5 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `ocr-ui`: a dashboard to drop files and folders on, with the progress of every run.
 - A decoding engine that sizes itself to the device's free memory, refills a page's slot as soon as it is done and,
   on NVIDIA GPUs, replays decoding as CUDA graphs with flash attention: about nine times as fast as transformers'
-  batched `generate` on an RTX 4090.
+  batched `generate` on an RTX 4090. It compiles the decoding step with `torch.compile` when the pages still to read
+  would save more time than compiling costs (Triton comes with `triton-windows` on Windows).

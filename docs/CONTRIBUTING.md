@@ -29,7 +29,9 @@ transformers classes on a tiny model built from scratch, so no test downloads an
   into a free slot as soon as one is free, and all slots decode together, sixteen steps at a time, checked on the
   host for their end, a loop or their length. On CUDA the sixteen steps replay as one CUDA graph and attention runs
   through PyTorch's flash kernel, reading only each slot's filled part (`cuda.py`); elsewhere the same steps run
-  eagerly with masked attention. `plan.py` sizes the slots to the device.
+  eagerly with masked attention. `plan.py` sizes the slots to the device and decides when compiling the step pays:
+  the reader measures its seconds per page over the first round of pages and compiles once the pages the app still
+  expects (`app/outlook.py`) would save more than compiling costs.
 - `app`: the pipeline. The PDF thread renders pages ahead into a queue that the reader's worker thread takes pages
   from whenever a slot frees up, and it writes each file as soon as all its pages are read.
 - `interfaces`: the CLI and the dashboard (pywebview: the system's web view, HTML and CSS, no JavaScript of ours).
@@ -47,6 +49,12 @@ and 10 ms replayed as a CUDA graph; with the cache at realistic lengths, flash a
 close to the card's bandwidth. On 48 pages (four kinds of dense scan, twelve times), the engine read 30.8 pages a
 minute against 3.5 for batches of 16 through `generate`, with the same word recall against the pages' known text
 (0.9827 both).
+
+`torch.compile` (with Triton) makes one decoding step about 17% faster (8.4 against 10.15 ms for 16 pages), but
+compiling it took 27 to 34 s the first time for a given number of slots, and 5 s once inductor had cached it;
+compiling sixteen steps as one graph took 10 minutes. So the engine compiles one step, and only when the pages still
+expected, at the measured pace, would save more than 35 s at 15% (`plan.worth_compiling`). For the 48-page book it
+would have cost 5 s more than it saved; for a book of a few hundred pages it saves minutes.
 
 ## Releasing
 

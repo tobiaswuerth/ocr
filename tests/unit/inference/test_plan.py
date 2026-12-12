@@ -4,7 +4,16 @@ import pytest
 from PIL import Image
 
 from ocrlayer.core.errors import ReaderError
-from ocrlayer.inference.plan import CPU_BUDGET, CPU_SLOTS, GIB, MPS_BUDGET, MPS_RESERVE, slots_for
+from ocrlayer.inference.plan import (
+    CAPTURE_STEPS,
+    CPU_BUDGET,
+    CPU_SLOTS,
+    GIB,
+    MPS_BUDGET,
+    MPS_RESERVE,
+    slots_for,
+    worth_compiling,
+)
 from tests.engines import EVERY_TOKEN, layout
 from tests.fakes import machine
 
@@ -14,7 +23,8 @@ BLANK = Image.new("RGB", (8, 8))
 def test_a_slot_holds_the_keys_and_values_of_the_longest_page_in_every_layer(tiny: Path) -> None:
     planned = layout(tiny, None)
     shape = planned.shape(3)
-    assert (shape.count, shape.length) == (3, planned.longest_prompt + EVERY_TOKEN.most_new + EVERY_TOKEN.check + 1)
+    room = EVERY_TOKEN.most_new + EVERY_TOKEN.check * (1 + CAPTURE_STEPS) + 1
+    assert (shape.count, shape.length) == (3, planned.longest_prompt + room)
     assert planned.bytes_per_slot == 2 * shape.layers * shape.length * shape.heads * shape.dim * 4
 
 
@@ -33,3 +43,13 @@ def test_an_apple_gpu_reads_as_many_pages_as_its_free_memory_holds(tiny: Path) -
 def test_a_gpu_without_room_for_one_page_says_so(tiny: Path) -> None:
     with pytest.raises(ReaderError, match=r"has 1\.0 GiB free, too little to read a page"):
         _ = slots_for(layout(tiny, None), machine(mps_free=GIB), MPS_BUDGET, 64, BLANK)
+
+
+@pytest.mark.parametrize(
+    "expected, seconds, worth",
+    [(0, 5.0, False), (100, 1.0, False), (1000, 1.0, True), (40, 10.0, True)],
+)
+def test_compiling_is_worth_it_when_the_pages_expected_take_long_enough(
+    expected: int, seconds: float, *, worth: bool
+) -> None:
+    assert worth_compiling(expected, seconds) is worth

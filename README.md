@@ -77,6 +77,10 @@ ocr-layers reads pages with an engine of its own on top of transformers:
   thread renders pages ahead, so the GPU never idles between pages.
 - **CUDA graphs and flash attention** on NVIDIA GPUs: sixteen decoding steps replay as one graph, and attention reads
   only the part of each page's cache that is filled.
+- **Compiled when it pays**: once the first pages are read, ocr-layers knows its pace on this machine and how many
+  pages are still to come. When compiling the decoding step with `torch.compile` (about 15% faster, but up to half a
+  minute to compile) would save more time than it costs, it compiles and carries on without losing a page. Triton,
+  which compiling needs, comes with PyTorch's CUDA builds on Linux and with `triton-windows` on Windows.
 
 On an RTX 4090 that another job was using at the same time, a 48-page book of dense scans took 1 min 23 s (about 35
 pages a minute) against 13 min 50 s with transformers' own batched `generate`, with the same text. See
@@ -91,11 +95,12 @@ pages a minute) against 13 min 50 s with transformers' own batched `generate`, w
 
 ## Files
 
-| File                                             | Written by                              | Removed                                                                                                 |
-| ------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `X_OCR.pdf` next to `X.pdf`                      | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                     |
-| `.X_OCR.*.partial` next to `X.pdf`               | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; only a power loss can leave one, which can be deleted |
-| The model, in the Hugging Face cache (`HF_HOME`) | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                      |
+| File                                                                                                                                     | Written by                              | Removed                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `X_OCR.pdf` next to `X.pdf`                                                                                                              | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                     |
+| `.X_OCR.*.partial` next to `X.pdf`                                                                                                       | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; only a power loss can leave one, which can be deleted |
+| The model, in the Hugging Face cache (`HF_HOME`)                                                                                         | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                      |
+| Compiled kernels, in PyTorch's inductor cache (`TORCHINDUCTOR_CACHE_DIR`; by default a `torchinductor_*` folder in the temporary folder) | a run that compiles                     | never by ocr-layers; deleting it only makes the next compile slower                                     |
 
 ## Development
 

@@ -4,11 +4,14 @@ from dataclasses import dataclass
 from PIL import Image
 
 from ocrlayer.core.errors import ReaderError
-from ocrlayer.inference.engine import Ends, Engine, Record
+from ocrlayer.inference.engine import Ends, Engine, Runner
 from ocrlayer.inference.parts import Parts
 from ocrlayer.inference.slots import Kernel, Shape, Slots
 
 GIB = 2**30
+CAPTURE_STEPS = 2
+GAIN = 0.15
+COMPILE_SECONDS = 35.0
 CPU_SLOTS = 2
 MPS_RESERVE = 4 * GIB
 TOO_LITTLE_MEMORY = (
@@ -38,16 +41,16 @@ class Layout:
 
     def shape(self, count: int) -> Shape:
         text = self.parts.net.config.text_config
-        length = self.longest_prompt + self.ends.most_new + self.ends.check + 1
+        length = self.longest_prompt + self.ends.most_new + self.ends.check * (1 + CAPTURE_STEPS) + 1
         return Shape(text.num_hidden_layers, count, length, text.num_key_value_heads, text.head_dim)
 
     @property
     def bytes_per_slot(self) -> int:
         return self.shape(1).bytes_per_slot(self.parts.dtype)
 
-    def engine(self, count: int, record: Record) -> Engine:
+    def engine(self, count: int, runner: Runner) -> Engine:
         parts = self.parts
-        return Engine(parts, Slots(self.shape(count), parts.device, parts.dtype, self.kernel), self.ends, record)
+        return Engine(parts, Slots(self.shape(count), parts.device, parts.dtype, self.kernel), self.ends, runner)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,3 +86,7 @@ def slots_for(layout: Layout, machine: Machine, budget: Budget, most: int, blank
     if count < 1:
         raise ReaderError(TOO_LITTLE_MEMORY.format(free / GIB))
     return count
+
+
+def worth_compiling(expected_pages: int, seconds_per_page: float) -> bool:
+    return expected_pages * seconds_per_page * GAIN > COMPILE_SECONDS

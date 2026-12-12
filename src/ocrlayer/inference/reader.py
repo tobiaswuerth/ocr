@@ -1,3 +1,4 @@
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -10,10 +11,10 @@ from transformers.utils import logging as transformers_logging
 
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import AUTO, Settings
-from ocrlayer.inference.cuda import CUDA_BUDGET, flash, graphed
-from ocrlayer.inference.engine import Ends, Engine, Record, eager
+from ocrlayer.inference.cuda import CUDA_BUDGET, FASTER, GRAPHED, flash
+from ocrlayer.inference.engine import EAGER, Ends, Engine, Runner
 from ocrlayer.inference.parts import Model, Parts, Processor, prompted
-from ocrlayer.inference.plan import CPU_BUDGET, MPS_BUDGET, Layout, Machine, slots_for
+from ocrlayer.inference.plan import CPU_BUDGET, MPS_BUDGET, Layout, Machine, slots_for, worth_compiling
 from ocrlayer.inference.slots import ATTENTION, Kernel
 
 MODEL = "lightonai/LightOnOCR-3-1B"
@@ -25,7 +26,8 @@ CUDA, MPS, CPU = "cuda", "mps", "cpu"
 DEVICES = (CUDA, MPS, CPU)
 MOST_SLOTS = 64
 KERNELS: MappingProxyType[str, Kernel] = MappingProxyType({CUDA: flash})
-RECORDERS: MappingProxyType[str, Record] = MappingProxyType({CUDA: graphed})
+RUNNERS: MappingProxyType[str, Runner] = MappingProxyType({CUDA: GRAPHED})
+FASTER_RUNNERS: MappingProxyType[str, Runner | None] = MappingProxyType({CUDA: FASTER})
 BUDGETS = MappingProxyType({CUDA: CUDA_BUDGET, MPS: MPS_BUDGET, CPU: CPU_BUDGET})
 UNAVAILABLE = MappingProxyType(
     {
@@ -40,6 +42,9 @@ UNLOADABLE = "{} could not be loaded ({}): the first run downloads it, so it nee
 class Pages(Protocol):
     @property
     def stopped(self) -> bool: ...
+
+    @property
+    def expected(self) -> int: ...
 
     def take(self) -> tuple[int, Image.Image] | None: ...
 
@@ -77,19 +82,23 @@ def within_memory[T](work: Callable[[], T]) -> T:
 
 @final
 class LightOnReader:
-    __slots__ = ("_engine", "batch", "device")
+    __slots__ = ("_clock", "_engine", "_faster", "batch", "device")
 
     model = f"{MODEL}@{REVISION[:8]}"
     longest = LONGEST
 
-    def __init__(self, engine: Engine, device: str) -> None:
+    def __init__(
+        self, engine: Engine, device: str, faster: Runner | None, clock: Callable[[], float] = time.perf_counter
+    ) -> None:
         self._engine, self.device, self.batch = engine, device, engine.count
+        self._faster, self._clock = faster, clock
 
     def read(self, pages: Pages, /) -> None:
         within_memory(lambda: self._serve(pages))
 
     def _serve(self, pages: Pages) -> None:
         engine = self._engine
+        began, done = self._clock(), 0
         try:
             while not pages.stopped:
                 for slot in engine.free():
@@ -101,8 +110,16 @@ class LightOnReader:
                     return
                 for key, text in engine.advance():
                     pages.give(key, text)
+                    done += 1
+                if done >= engine.count:
+                    self._speed_up(pages.expected, (self._clock() - began) / done)
         finally:
             engine.clear()
+
+    def _speed_up(self, expected_pages: int, seconds_per_page: float) -> None:
+        if self._faster is not None and worth_compiling(expected_pages, seconds_per_page):
+            self._engine.switch(self._faster)
+            self._faster = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,4 +185,5 @@ def loaded(settings: Settings, machine: Machine = MACHINE, loading: Loading = LO
     parts = Parts(placed, processor, device, dtype)
     layout = Layout(parts, _ends(placed, processor), longest_prompt, KERNELS.get(device))
     count = within_memory(lambda: slots_for(layout, machine, BUDGETS[device], settings.batch or MOST_SLOTS, blank))
-    return LightOnReader(within_memory(lambda: layout.engine(count, RECORDERS.get(device, eager))), device)
+    engine = within_memory(lambda: layout.engine(count, RUNNERS.get(device, EAGER)))
+    return LightOnReader(engine, device, FASTER_RUNNERS.get(device))

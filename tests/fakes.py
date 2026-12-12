@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from ocrlayer.app.ports import Pages
+from ocrlayer.inference.engine import Runner, Step, Steps
 from ocrlayer.inference.plan import Machine
 
 NEAR = 6
@@ -46,6 +47,7 @@ class FakeReader:
 class ListPages:
     images: list[Image.Image]
     stopped: bool = False
+    expected: int = 0
     given: dict[int, str] = field(default_factory=dict[int, str])
     taken: int = 0
 
@@ -71,3 +73,19 @@ def machine(*, cuda: bool = False, mps: bool = False, mps_free: int = 0) -> Mach
         mps_budget=lambda: mps_free,
         mps_allocated=lambda: 0,
     )
+
+
+@dataclass(slots=True)
+class Counted:
+    wrapped: list[str] = field(default_factory=list[str])
+
+    def step(self, run: Step) -> Step:
+        self.wrapped.append("step")
+        return run
+
+    def steps(self, run: Steps) -> Steps:
+        self.wrapped.append("steps")
+        return run
+
+    def runner(self) -> Runner:
+        return Runner(self.step, self.steps)

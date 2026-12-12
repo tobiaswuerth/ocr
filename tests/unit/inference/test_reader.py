@@ -1,3 +1,5 @@
+import itertools
+from collections.abc import Callable
 from pathlib import Path
 from typing import override
 
@@ -7,6 +9,7 @@ from PIL import Image
 
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Settings
+from ocrlayer.inference.engine import EAGER
 from ocrlayer.inference.plan import CPU_SLOTS
 from ocrlayer.inference.reader import (
     LONGEST,
@@ -20,8 +23,8 @@ from ocrlayer.inference.reader import (
     net_from,
     processor_from,
 )
-from tests.engines import PAGES
-from tests.fakes import ListPages, machine
+from tests.engines import PAGES, layout
+from tests.fakes import Counted, ListPages, machine
 
 
 def tiny_loading(tiny: Path) -> Loading:
@@ -87,3 +90,21 @@ def test_a_model_that_cannot_be_fetched_says_it_needs_the_internet() -> None:
     loading = Loading(offline, processor_from("unused", None))
     with pytest.raises(ReaderError, match=r"could not be loaded \(no connection\): the first run downloads it"):
         _ = loaded(Settings(device="cpu"), machine(), loading)
+
+
+def ticking(seconds: int) -> Callable[[], float]:
+    ticks = itertools.count(0, seconds)
+    return lambda: float(next(ticks))
+
+
+@pytest.mark.parametrize("expected, wrapped", [(10_000, ["step", "steps"]), (0, [])], ids=["many", "few"])
+def test_the_reader_compiles_only_when_the_pages_expected_repay_it(
+    tiny: Path, expected: int, wrapped: list[str]
+) -> None:
+    counted = Counted()
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", counted.runner(), ticking(10))
+    pages = ListPages([*PAGES, *PAGES, *PAGES], expected=expected)
+    reader.read(pages)
+    reader.read(ListPages(list(PAGES), expected=expected))
+    assert sorted(pages.given) == list(range(6))
+    assert counted.wrapped == wrapped

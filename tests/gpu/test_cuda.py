@@ -1,4 +1,5 @@
 import importlib
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -7,21 +8,37 @@ from PIL import Image, ImageDraw, ImageFont
 from torch.utils import flop_counter
 
 from ocrlayer.core.settings import Settings
-from ocrlayer.inference.cuda import CUDA_BUDGET, flash, graphed
-from ocrlayer.inference.engine import eager
+from ocrlayer.inference.cuda import COMPILED, CUDA_BUDGET, FASTER, GRAPHED, flash
+from ocrlayer.inference.engine import EAGER, Runner
 from ocrlayer.inference.plan import slots_for
 from ocrlayer.inference.reader import LONGEST, MACHINE, loaded
-from tests.engines import layout, read_together
+from tests.engines import PAGES, layout, read_together
 from tests.fakes import ListPages
 
 pytestmark = pytest.mark.gpu
 LINES = ("The river ran past the old stone garden.", "Every lantern by the bridge was lit at dusk.")
 
 
-def test_the_graphed_flash_engine_reads_what_the_eager_engine_reads(tiny: Path) -> None:
-    fast = layout(tiny, flash, "cuda", torch.bfloat16).engine(2, graphed)
-    slow = layout(tiny, None, "cuda", torch.bfloat16).engine(2, eager)
+@pytest.mark.parametrize("runner", [GRAPHED, COMPILED], ids=["graphed", "compiled"])
+def test_the_graphed_flash_engine_reads_what_the_eager_engine_reads(tiny: Path, runner: Runner) -> None:
+    fast = layout(tiny, flash, "cuda", torch.bfloat16).engine(2, runner)
+    slow = layout(tiny, None, "cuda", torch.bfloat16).engine(2, EAGER)
     assert read_together(fast) == read_together(slow)
+
+
+def test_compiling_is_offered_where_triton_is() -> None:
+    assert FASTER is (COMPILED if find_spec("triton") is not None else None)
+
+
+def test_switching_to_the_compiled_step_mid_read_changes_no_text(tiny: Path) -> None:
+    engine = layout(tiny, flash, "cuda", torch.bfloat16).engine(2, GRAPHED)
+    for slot, page in enumerate(PAGES):
+        engine.start(slot, slot, page)
+    found = dict(engine.advance())
+    engine.switch(COMPILED)
+    while engine.active:
+        found.update(engine.advance())
+    assert found == read_together(layout(tiny, None, "cuda", torch.bfloat16).engine(2, EAGER))
 
 
 def test_the_gpu_reads_as_many_pages_as_its_free_memory_holds(tiny: Path) -> None:

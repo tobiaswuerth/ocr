@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 
 from ocrlayer.core.loops import LOOP_LENGTH
-from ocrlayer.inference.engine import Ends, complete, eager, kept
+from ocrlayer.inference.engine import EAGER, Ends, complete, kept
 from ocrlayer.inference.slots import Kernel
 from tests.engines import PAGES, layout, read_together, recomputed
-from tests.fakes import ListPages
+from tests.fakes import Counted, ListPages
 from tests.kernels import reference
 from tests.tiny import NAMES, STOP
 
@@ -30,13 +30,13 @@ def test_the_text_stops_at_its_end_without_special_tokens_and_keeps_one_round_of
 
 @pytest.mark.parametrize("kernel", [None, reference], ids=["masked", "kernel"])
 def test_the_engine_reads_what_a_full_recomputation_reads(tiny: Path, kernel: Kernel | None) -> None:
-    engine = layout(tiny, kernel).engine(2, eager)
+    engine = layout(tiny, kernel).engine(2, EAGER)
     assert read_together(engine) == {at: recomputed(tiny, page) for at, page in enumerate(PAGES)}
     assert engine.free() == [0, 1]
 
 
 def test_a_freed_slot_takes_the_next_page(tiny: Path) -> None:
-    engine = layout(tiny, None).engine(1, eager)
+    engine = layout(tiny, None).engine(1, EAGER)
     pages = ListPages([*PAGES, PAGES[0]])
     while (taken := pages.take()) is not None:
         engine.start(0, *taken)
@@ -48,9 +48,22 @@ def test_a_freed_slot_takes_the_next_page(tiny: Path) -> None:
 
 
 def test_a_slot_without_a_page_waits(tiny: Path) -> None:
-    engine = layout(tiny, None).engine(2, eager)
+    engine = layout(tiny, None).engine(2, EAGER)
     engine.start(1, 7, PAGES[1])
     found: dict[int, str] = {}
     while engine.active:
         found.update(engine.advance())
     assert found == {7: recomputed(tiny, PAGES[1])}
+
+
+def test_switching_how_steps_run_mid_read_changes_no_text(tiny: Path) -> None:
+    engine = layout(tiny, None).engine(2, EAGER)
+    for slot, page in enumerate(PAGES):
+        engine.start(slot, slot, page)
+    found = dict(engine.advance())
+    counted = Counted()
+    engine.switch(counted.runner())
+    while engine.active:
+        found.update(engine.advance())
+    assert found == {at: recomputed(tiny, page) for at, page in enumerate(PAGES)}
+    assert counted.wrapped == ["step", "steps"]

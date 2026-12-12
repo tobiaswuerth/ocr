@@ -9,7 +9,8 @@ from ocrlayer.core.loops import looping, without_loop
 from ocrlayer.inference.parts import Parts, embedded, prompted
 from ocrlayer.inference.slots import Slots
 
-type Record = Callable[[Callable[[], None]], Callable[[], None]]
+type Step = Callable[[], torch.Tensor]
+type Steps = Callable[[], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,24 +30,42 @@ def kept(made: Sequence[int], ends: Ends) -> list[int]:
     return [token for token in without_loop(made[:end]) if token not in ends.special]
 
 
-def eager(step: Callable[[], None]) -> Callable[[], None]:
-    return step
+def as_is[F: Callable[[], object]](run: F) -> F:
+    return run
+
+
+@dataclass(frozen=True, slots=True)
+class Runner:
+    step: Callable[[Step], Step]
+    steps: Callable[[Steps], Steps]
+
+
+EAGER = Runner(as_is, as_is)
+
+
+def chosen(parts: Parts, slots: Slots, embeds: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+    made = parts.net.model.language_model(
+        inputs_embeds=embeds,
+        attention_mask={"full_attention": None},
+        position_ids=positions,
+        use_cache=False,
+        slots=slots,
+    )
+    return parts.net.lm_head(made.last_hidden_state[:, -1]).argmax(-1)
 
 
 @final
 class Engine:
     __slots__ = ("_advance", "_ends", "_history", "_keys", "_made", "_parts", "_slots", "_tokens")
 
-    def __init__(self, parts: Parts, slots: Slots, ends: Ends, record: Record) -> None:
+    def __init__(self, parts: Parts, slots: Slots, ends: Ends, runner: Runner) -> None:
         self._parts, self._slots, self._ends = parts, slots, ends
         count = slots.shape.count
         self._tokens = torch.zeros((count, 1), dtype=torch.long, device=parts.device)
         self._history = torch.zeros((count, ends.check), dtype=torch.long, device=parts.device)
         self._keys: list[int | None] = [None] * count
         self._made: list[list[int]] = [[] for _ in range(count)]
-        with torch.inference_mode():
-            self._advance = record(self._steps)
-        slots.rest(list(range(count)))
+        self._advance: Steps = self._captured(runner)
 
     @property
     def count(self) -> int:
@@ -59,25 +78,29 @@ class Engine:
     def free(self) -> list[int]:
         return [slot for slot, key in enumerate(self._keys) if key is None]
 
-    def _chosen(self, embeds: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
-        language = self._parts.net.model.language_model
-        slots = self._slots
-        made = language(
-            inputs_embeds=embeds,
-            attention_mask={"full_attention": None},
-            position_ids=positions,
-            use_cache=False,
-            slots=slots,
-        )
-        return self._parts.net.lm_head(made.last_hidden_state[:, -1]).argmax(-1)
+    def _next(self) -> torch.Tensor:
+        words = self._parts.net.get_input_embeddings()(self._tokens)
+        found = chosen(self._parts, self._slots, words, self._slots.where[:, None])
+        self._tokens[:, 0] = found
+        _ = self._slots.where.add_(1)
+        return found
 
-    def _steps(self) -> None:
-        net = self._parts.net
-        for column in range(self._ends.check):
-            chosen = self._chosen(net.get_input_embeddings()(self._tokens), self._slots.where[:, None])
-            self._tokens[:, 0] = chosen
-            self._history[:, column] = chosen
-            _ = self._slots.where.add_(1)
+    def _captured(self, runner: Runner) -> Steps:
+        step = runner.step(self._next)
+
+        def steps() -> None:
+            for column in range(self._ends.check):
+                self._history[:, column] = step()
+
+        where, tokens = self._slots.where.clone(), self._tokens.clone()
+        with torch.inference_mode():
+            captured = runner.steps(steps)
+        _ = self._slots.where.copy_(where)
+        _ = self._tokens.copy_(tokens)
+        return captured
+
+    def switch(self, runner: Runner) -> None:
+        self._advance = self._captured(runner)
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:
         inputs = prompted(self._parts.processor, image)
@@ -86,7 +109,7 @@ class Engine:
             size = embeds.shape[1]
             self._slots.filling = slot
             try:
-                first = self._chosen(embeds, torch.arange(size, device=self._parts.device)[None])
+                first = chosen(self._parts, self._slots, embeds, torch.arange(size, device=self._parts.device)[None])
             finally:
                 self._slots.filling = None
             self._tokens[slot, 0] = first[0]

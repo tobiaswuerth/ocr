@@ -6,6 +6,7 @@ from typing import final
 
 from PIL import Image
 
+from ocrlayer.app.outlook import Outlook
 from ocrlayer.app.ports import Reader
 from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
@@ -40,9 +41,10 @@ class _Results:
 
 @final
 class _Queue:
-    __slots__ = ("_lock", "_stopped", "_taken", "_waiting", "results")
+    __slots__ = ("_lock", "_outlook", "_stopped", "_taken", "_waiting", "results")
 
-    def __init__(self) -> None:
+    def __init__(self, outlook: Outlook) -> None:
+        self._outlook = outlook
         self._lock = threading.Lock()
         self._waiting: deque[Work] = deque()
         self._taken: dict[int, Work] = {}
@@ -52,6 +54,10 @@ class _Queue:
     @property
     def stopped(self) -> bool:
         return self._stopped.is_set()
+
+    @property
+    def expected(self) -> int:
+        return self._outlook.expected
 
     @property
     def waiting(self) -> int:
@@ -101,9 +107,9 @@ def _serve(reader: Reader, pages: _Queue) -> None:
 class Reading:
     __slots__ = ("_executor", "_out", "_queue", "_reader", "_worker")
 
-    def __init__(self, reader: Reader) -> None:
+    def __init__(self, reader: Reader, outlook: Outlook) -> None:
         self._reader = reader
-        self._queue = _Queue()
+        self._queue = _Queue(outlook)
         self._out = 0
         self._worker: futures.Future[None] | None = None
         self._executor = futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-reader")
