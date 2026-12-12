@@ -53,12 +53,7 @@ class Pipeline:
         self._reading.close()
 
     def _step(self) -> bool:
-        return (
-            self._intake.take(None)
-            or self._land(0)
-            or self._reading.launch(more_coming=self._desk.rendering or self._intake.pending)
-            or self._feed()
-        )
+        return self._intake.take(None) or self._land(0) or self._reading.launch() or self._feed()
 
     def _land(self, wait: float) -> bool:
         try:

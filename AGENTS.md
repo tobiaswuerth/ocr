@@ -2,8 +2,8 @@
 
 PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repository github.com/tobiaswuerth/ocr.
 
-- Gate: `uv run --locked --only-group gate nox` (sessions lint, types, tests-3.12, tests-3.15, lowest, package; CI
-  runs tests on every supported Python and platform). Green means it exited 0.
+- Gate: `uv run --locked --only-group gate nox` (sessions lint, types, tests-3.12, tests-3.15, lowest, package, gpu;
+  CI runs all but gpu, and tests on every supported Python and platform). Green means it exited 0.
 - Supported: Python 3.12 to 3.15 on Linux (x86_64, arm64), macOS (arm64) and Windows (x86_64).
 - Layers (import-linter, pyproject.toml): `interfaces` over `app` over `pdf` and `inference` over `core`. The core
   does no I/O. pypdfium2 lives in `pdf.pages`, pikepdf in `pdf.draft` and `pdf.stripping`, torch and transformers in
@@ -15,4 +15,7 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
 - Decisions of the owner:
   - Ruff D (docstrings restate the code) and CPY001 (the license is in LICENSE) off.
   - Ruff N802 off in `typings/` alone: stubs spell the libraries' names; `tests/tools/test_stubs.py` checks them.
-  - Python 3.15 is supported; pytest ignores the one DeprecationWarning `kernels` raises there, by its text.
+  - Python 3.15 is supported; pytest ignores the DeprecationWarning `kernels` raises there for three of its classes,
+    each by its text.
+  - `src/ocrlayer/inference/cuda.py` runs only on an NVIDIA GPU: the other sessions leave it out of coverage, and the
+    local `gpu` session tests it on the real GPU and covers it in full. Keep every CUDA-only line in that module.

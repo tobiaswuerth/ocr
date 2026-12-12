@@ -1,8 +1,11 @@
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from PIL import Image
+
+from ocrlayer.app.ports import Pages
+from ocrlayer.inference.plan import Machine
 
 NEAR = 6
 GREY = "L"
@@ -23,13 +26,48 @@ class FakeReader:
     model: str = "fake/ocr@0"
     device: str = "fake"
     longest: int = 200
-    batches: list[int] = field(default_factory=list[int])
+    reads: list[int] = field(default_factory=list[int])
 
     def _answer(self, image: Image.Image) -> str:
         shade = shade_of(image)
         near = [key for key in self.answers if abs(key - shade) <= NEAR]
         return self.answers[near[0]] if near else ""
 
-    def read(self, images: Sequence[Image.Image]) -> list[str]:
-        self.batches.append(len(images))
-        return [self._answer(image) for image in images]
+    def read(self, pages: Pages, /) -> None:
+        count = 0
+        while (taken := pages.take()) is not None:
+            key, image = taken
+            pages.give(key, self._answer(image))
+            count += 1
+        self.reads.append(count)
+
+
+@dataclass(slots=True)
+class ListPages:
+    images: list[Image.Image]
+    stopped: bool = False
+    given: dict[int, str] = field(default_factory=dict[int, str])
+    taken: int = 0
+
+    def take(self) -> tuple[int, Image.Image] | None:
+        if self.taken == len(self.images):
+            return None
+        self.taken += 1
+        return self.taken - 1, self.images[self.taken - 1]
+
+    def give(self, key: int, text: str, /) -> None:
+        self.given[key] = text
+
+
+def machine(*, cuda: bool = False, mps: bool = False, mps_free: int = 0) -> Machine:
+    return Machine(
+        cuda=lambda: cuda,
+        mps=lambda: mps,
+        memory=lambda: (0, 0),
+        emptied=lambda: None,
+        peak_reset=lambda: None,
+        allocated=lambda: 0,
+        peak=lambda: 0,
+        mps_budget=lambda: mps_free,
+        mps_allocated=lambda: 0,
+    )

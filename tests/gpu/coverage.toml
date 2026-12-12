@@ -1,0 +1,7 @@
+[tool.coverage.run]
+source = ["ocrlayer.inference.cuda"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

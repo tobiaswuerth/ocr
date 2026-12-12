@@ -1,7 +1,15 @@
-from collections.abc import Sequence
 from typing import Protocol
 
 from PIL import Image
+
+
+class Pages(Protocol):
+    @property
+    def stopped(self) -> bool: ...
+
+    def take(self) -> tuple[int, Image.Image] | None: ...
+
+    def give(self, key: int, text: str, /) -> None: ...
 
 
 class Reader(Protocol):
@@ -17,4 +25,4 @@ class Reader(Protocol):
     @property
     def batch(self) -> int: ...
 
-    def read(self, images: Sequence[Image.Image], /) -> list[str]: ...
+    def read(self, pages: Pages, /) -> None: ...

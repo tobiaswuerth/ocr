@@ -9,6 +9,9 @@ and its one required check, `gate`, passes only when all of them did.
 - `types`: basedpyright in its strictest mode over code, tests and tools, for Linux, macOS and Windows at the oldest and newest Python.
 - `tests-3.12` to `tests-3.15`: every test in parallel, each with a time limit, warnings as errors, 100% line and branch coverage.
 - `lowest`: the tests with the lowest versions of the dependencies `pyproject.toml` allows.
+- `gpu` (local only: CI's runners have no GPU): the CUDA-graph and flash-attention path on the GPU with a tiny model,
+  the memory calibration, and the real model reading a typed page; it covers `inference/cuda.py`, which the other
+  sessions leave out, in full.
 - `package`: builds the sources and the wheel, checks what they hold and `twine check`s them, installs the wheel into a clean environment and runs `ocr` there on a PDF, which must not load the model.
 
 Every scenario in `tests/scenarios` runs through the real entry points (`ocrlayer.interfaces.cli.main` and
@@ -21,10 +24,14 @@ transformers classes on a tiny model built from scratch, so no test downloads an
   already holds, how text is laid out invisibly. Pure functions, no I/O.
 - `pdf`: pikepdf removes earlier OCR layers and writes the new one with a glyphless font whose ToUnicode map is made
   for each document; pypdfium2 renders pages and reads their own text and pictures.
-- `inference`: LightOnOCR-3-1B through transformers. Each image is encoded on its own and the decoding is batched,
-  which keeps the memory of a batch linear in its size; a page that starts to loop is stopped and cut back.
-- `app`: the pipeline. The PDF thread renders pages ahead while a single worker thread runs the model on batches of
-  pages of similar ink, so the pages of a batch end at about the same time.
+- `inference`: LightOnOCR-3-1B through transformers' model classes, decoded by an engine of its own
+  (`engine.py`): every page being read has a slot in a static key-value cache (`slots.py`), a page is prefilled
+  into a free slot as soon as one is free, and all slots decode together, sixteen steps at a time, checked on the
+  host for their end, a loop or their length. On CUDA the sixteen steps replay as one CUDA graph and attention runs
+  through PyTorch's flash kernel, reading only each slot's filled part (`cuda.py`); elsewhere the same steps run
+  eagerly with masked attention. `plan.py` sizes the slots to the device.
+- `app`: the pipeline. The PDF thread renders pages ahead into a queue that the reader's worker thread takes pages
+  from whenever a slot frees up, and it writes each file as soon as all its pages are read.
 - `interfaces`: the CLI and the dashboard (pywebview: the system's web view, HTML and CSS, no JavaScript of ours).
 
 ## Speed
@@ -32,8 +39,14 @@ transformers classes on a tiny model built from scratch, so no test downloads an
 LightOnOCR-3 comes in three sizes. The 0.8B and 4B models use Qwen3.5's hybrid linear attention, whose fast
 kernels need Triton: without them a page takes minutes, and with them transformers still recomputed every step
 when decoding a batch (measured on an RTX 4090 with transformers 5.27). The 1B model uses plain attention and runs
-everywhere: 42 tokens a second for one page and about 600 for 16 pages at once on an RTX 4090, at 84.5 on
-olmOCR-Bench against 85.5 for the 0.8B and 86.3 for the 4B.
+everywhere, at 84.5 on olmOCR-Bench against 85.5 for the 0.8B and 86.3 for the 4B.
+
+Decoding a 1B model is bound by launching kernels and by reading the key-value cache, not by arithmetic. Measured on
+an RTX 4090 (shared with another job), one decoding step for 16 pages took 31 to 59 ms with transformers' `generate`
+and 10 ms replayed as a CUDA graph; with the cache at realistic lengths, flash attention runs at about 800 GB/s,
+close to the card's bandwidth. On 48 pages (four kinds of dense scan, twelve times), the engine read 30.8 pages a
+minute against 3.5 for batches of 16 through `generate`, with the same word recall against the pages' known text
+(0.9827 both).
 
 ## Releasing
 

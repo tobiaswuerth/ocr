@@ -8,7 +8,8 @@ RAG pipelines and Ctrl+F read its text.
 
 - **Local and private**: no cloud, no API key. The model ([LightOnOCR-3-1B](https://huggingface.co/lightonai/LightOnOCR-3-1B),
   Apache 2.0) downloads once and runs offline after that.
-- **Fast on books**: pages are read in batches on the GPU; a book of hundreds of pages takes minutes, not hours.
+- **Fast on books**: a decoding engine of its own keeps the GPU busy with as many pages as its memory holds; on an
+  RTX 4090 a book reads at about 35 pages a minute, nine times faster than plain transformers.
 - **Keeps what is already good**: real text in born-digital PDFs is kept as it is; OCR only adds what is missing.
 - **Simple**: a command line tool and a small drag-and-drop dashboard. Each `X.pdf` gets an `X_OCR.pdf` next to it.
 
@@ -39,7 +40,8 @@ ocr-ui                          # the dashboard: drop files and folders onto it
 
 A file that already has an `_OCR` sibling is skipped, and `_OCR` files are never read again, so running ocr
 over the same folder twice only reads what is new. Options: `--device cpu|cuda|mps` (default: the fastest there
-is) and `--batch N` (default: as many pages as the GPU's free memory holds, at most 16).
+is) and `--batch N` (default: as many pages as the GPU's free memory holds, at most 64; ocr measures this each
+start).
 
 ## What the text layer holds
 
@@ -67,8 +69,18 @@ pdfium, pypdf, pdfminer and MuPDF all extract it in reading order.
 
 ## Speed
 
-On an RTX 4090, ocr-layers reads about 16 pages at a time; a page of dense text takes the model about 1,000 to 3,000
-tokens. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#speed) for how the model was chosen and measured.
+ocr-layers reads pages with an engine of its own on top of transformers:
+
+- **Calibrated to the machine**: at start it measures the GPU's free memory and the memory a page needs, and reads as
+  many pages at once as fit. On an Apple GPU it sizes itself by the memory macOS allows it; on the CPU it reads two.
+- **No waiting for the slowest page**: a page that is done frees its slot for the next one at once, while the PDF
+  thread renders pages ahead, so the GPU never idles between pages.
+- **CUDA graphs and flash attention** on NVIDIA GPUs: sixteen decoding steps replay as one graph, and attention reads
+  only the part of each page's cache that is filled.
+
+On an RTX 4090 that another job was using at the same time, a 48-page book of dense scans took 1 min 23 s (about 35
+pages a minute) against 13 min 50 s with transformers' own batched `generate`, with the same text. See
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#speed) for how this was measured.
 
 ## Limits
 
@@ -88,8 +100,8 @@ tokens. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#speed) for how the model
 ## Development
 
 The gate runs every check: formatting, linting with every rule, strict types on every platform, architecture
-contracts, dead code, duplicates, a secret scan, 100% line and branch coverage, the lowest dependency versions and
-the built package:
+contracts, dead code, duplicates, a secret scan, 100% line and branch coverage, the lowest dependency versions,
+the built package and, on a machine with an NVIDIA GPU, the CUDA path:
 
 ```sh
 uv run --locked --only-group gate nox

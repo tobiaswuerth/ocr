@@ -1,5 +1,4 @@
 import io
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import override
@@ -7,9 +6,8 @@ from typing import override
 import pikepdf
 import pypdfium2 as pdfium
 import pytest
-from PIL import Image
 
-from ocrlayer.app.ports import Reader
+from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.reader import MODEL
@@ -175,17 +173,21 @@ def test_a_file_given_twice_is_read_once(tmp_path: Path) -> None:
     reader = FakeReader(ANSWERS)
     done = run(source, tmp_path, reader=reader)
     assert done.code == OK
-    assert reader.batches == [1]
+    assert sum(reader.reads) == 1
     assert done.said.endswith("1 written, 0 skipped, 0 failed\n")
 
 
-def test_pages_are_read_in_full_batches(tmp_path: Path) -> None:
+def test_every_page_of_every_file_is_read_once(tmp_path: Path) -> None:
     reader = FakeReader(ANSWERS, batch=4)
     _ = scanned(tmp_path / "a.pdf", *[40] * 6)
     _ = scanned(tmp_path / "b.pdf", *[80] * 4)
     done = run(tmp_path, reader=reader)
     assert done.code == OK
-    assert reader.batches == [4, 4, 2]
+    assert sum(reader.reads) == 10
+    first = text_of(tmp_path / "a_OCR.pdf")
+    assert len(first) == 6
+    assert len(set(first)) == 1
+    assert "Chapter One" in first[0]
     assert text_of(tmp_path / "b_OCR.pdf") == ["Second page text."] * 4
 
 
@@ -204,7 +206,7 @@ class Failing:
     longest: int = 200
     batch: int = 2
 
-    def read(self, _: Sequence[Image.Image], /) -> list[str]:
+    def read(self, _: Pages, /) -> None:
         raise self.error
 
 

@@ -5,12 +5,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
 
+from PIL import Image
+
 from ocrlayer.core.compose import page_lines
 from ocrlayer.core.geometry import Frame
 from ocrlayer.core.naming import output_of
 from ocrlayer.core.pages import Page, needs_reading
 from ocrlayer.pdf.draft import Draft, PageLayer
-from ocrlayer.pdf.pages import Pages, Picture
+from ocrlayer.pdf.pages import Pages
 
 
 @dataclass(slots=True)
@@ -49,7 +51,7 @@ class Job:
     def complete(self) -> bool:
         return len(self.texts) == len(self.facts)
 
-    def render_next(self, longest: int) -> tuple[int, Picture]:
+    def render_next(self, longest: int) -> tuple[int, Image.Image]:
         index = self.waiting.popleft()
         return index, self.pages.render(index, longest)
 

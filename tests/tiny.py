@@ -19,6 +19,7 @@ WORDS = ("user", "assistant", "grounding", "the", "river", "stone", "garden", "#
 NAMES = (PAD, STOP, START, IMAGE, BREAK, END, UNKNOWN, *WORDS)
 PATCH, MERGE, SIDE, WIDTH = 14, 2, 56, 16
 SEED = 7
+STRENGTH = 1.0  # large random weights make each next token depend on what came before
 TEMPLATE = "".join(
     [
         "{% for message in messages %}",
@@ -92,7 +93,11 @@ def tiny_model(folder: Path) -> Path:
     )
     seeded = cast("Callable[[int], object]", torch.manual_seed)
     _ = seeded(SEED)
-    made: tuple[object, ...] = (LightOnOcrForConditionalGeneration(config), processor)
+    net = LightOnOcrForConditionalGeneration(config)
+    with torch.no_grad():
+        for weights in net.parameters():
+            _ = weights.normal_(0, STRENGTH)
+    made: tuple[object, ...] = (net, processor)
     for each in made:
         _ = cast("Saved", cast("object", each)).save_pretrained(folder)
     return folder

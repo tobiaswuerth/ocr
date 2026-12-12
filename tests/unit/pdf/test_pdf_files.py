@@ -50,7 +50,7 @@ def test_glyphs_are_placed_on_the_page_as_shown_when_it_is_turned(tmp_path: Path
 def test_frames_agree_with_how_pages_are_drawn(tmp_path: Path, turns: int, corner: tuple[int, int]) -> None:
     source = pdf_of(tmp_path / "a.pdf", [Sheet(turns=turns, raw=b"0 g 0 692 100 100 re f\n")])
     with Pages.opened(source) as pages:
-        image = pages.render(0, 200).image.convert("L")
+        image = pages.render(0, 200).convert("L")
         frame = pages.frame(0)
     x, y = frame.share(10, 782)
     assert (round(x), round(y)) == corner
@@ -73,10 +73,8 @@ def test_a_page_is_rendered_at_the_longest_side_asked(tmp_path: Path) -> None:
     with Pages.opened(source) as pages:
         dark = pages.render(0, 300)
         small = pages.render(1, 3000)
-    assert max(dark.image.size) == 300
-    assert dark.ink == 1
-    assert small.image.size == (400, 200)
-    assert small.ink == 0
+    assert max(dark.size) == 300
+    assert small.size == (400, 200)
 
 
 def test_a_damaged_file_is_refused_by_both_readers(tmp_path: Path) -> None:
@@ -145,7 +143,7 @@ def test_the_text_layer_cannot_be_seen(tmp_path: Path) -> None:
     source = pdf_of(tmp_path / "in.pdf", [sheet])
     target = written(tmp_path, sheet, "A great deal of text\nover two lines", Box(0, 0, 1, 1))
     with Pages.opened(source) as before, Pages.opened(target) as after:
-        assert before.render(0, 400).image.tobytes() == after.render(0, 400).image.tobytes()
+        assert before.render(0, 400).tobytes() == after.render(0, 400).tobytes()
 
 
 def test_the_output_notes_what_made_it_and_keeps_the_pages(tmp_path: Path) -> None:

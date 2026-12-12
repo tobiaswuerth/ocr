@@ -1,0 +1,55 @@
+import importlib
+from pathlib import Path
+
+import pytest
+import torch
+from PIL import Image, ImageDraw, ImageFont
+from torch.utils import flop_counter
+
+from ocrlayer.core.settings import Settings
+from ocrlayer.inference.cuda import CUDA_BUDGET, flash, graphed
+from ocrlayer.inference.engine import eager
+from ocrlayer.inference.plan import slots_for
+from ocrlayer.inference.reader import LONGEST, MACHINE, loaded
+from tests.engines import layout, read_together
+from tests.fakes import ListPages
+
+pytestmark = pytest.mark.gpu
+LINES = ("The river ran past the old stone garden.", "Every lantern by the bridge was lit at dusk.")
+
+
+def test_the_graphed_flash_engine_reads_what_the_eager_engine_reads(tiny: Path) -> None:
+    fast = layout(tiny, flash, "cuda", torch.bfloat16).engine(2, graphed)
+    slow = layout(tiny, None, "cuda", torch.bfloat16).engine(2, eager)
+    assert read_together(fast) == read_together(slow)
+
+
+def test_the_gpu_reads_as_many_pages_as_its_free_memory_holds(tiny: Path) -> None:
+    planned = layout(tiny, flash, "cuda", torch.bfloat16)
+    count = slots_for(planned, MACHINE, CUDA_BUDGET, 1 << 20, Image.new("RGB", (56, 56), "white"))
+    free, _ = torch.cuda.mem_get_info()
+    assert 1 <= count <= free // planned.bytes_per_slot
+
+
+def typed_page() -> Image.Image:
+    page = Image.new("RGB", (LONGEST * 3 // 4, LONGEST), "white")
+    draw, font = ImageDraw.Draw(page), ImageFont.load_default(size=36)
+    for at, line in enumerate(LINES):
+        draw.text((100, 150 + 80 * at), line, fill="black", font=font)
+    return page
+
+
+@pytest.mark.timeout(300)
+def test_the_real_model_reads_a_typed_page_with_the_gpu_full() -> None:
+    reader = loaded(Settings())
+    pages = ListPages([typed_page()] * 3)
+    reader.read(pages)
+    assert reader.batch > 1
+    assert sorted(pages.given) == [0, 1, 2]
+    assert all(line in pages.given[0] for line in LINES)
+    assert pages.given[0] == pages.given[1] == pages.given[2]
+
+
+def test_loading_the_flash_kernel_prints_no_triton_warning(caplog: pytest.LogCaptureFixture) -> None:
+    _ = importlib.reload(flop_counter)
+    assert [record.getMessage() for record in caplog.records if record.name == flop_counter.__name__] == []

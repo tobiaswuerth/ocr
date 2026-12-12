@@ -1,5 +1,4 @@
 from contextlib import closing
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Self, final
 
@@ -14,20 +13,11 @@ from ocrlayer.core.pages import Glyph, Page
 POINTS_AN_INCH = 72
 MOST_DPI = 400
 QUARTER_TURN = 90
-INK_SIDE = 64
-DARK = 128
 LAST_CODE = 0x10FFFF
 REPLACEMENT = "�"
 COLOURS = "RGB"
-GREY = "L"
 DAMAGED = "cannot be read as a PDF ({}): it may be damaged"
 BROKEN_PAGE = "has a page that cannot be read (page {}: {})"
-
-
-@dataclass(frozen=True, slots=True)
-class Picture:
-    image: Image.Image
-    ink: float
 
 
 HIGH_SURROGATES = range(0xD800, 0xDC00)
@@ -57,11 +47,6 @@ def _area(bounds: Rectangle, crop: Rectangle) -> float:
     width = min(right, crop_right) - max(left, crop_left)
     height = min(top, crop_top) - max(bottom, crop_bottom)
     return max(width, 0) * max(height, 0)
-
-
-def _ink(image: Image.Image) -> float:
-    counts = image.convert(GREY).resize((INK_SIDE, INK_SIDE)).histogram()
-    return sum(counts[:DARK]) / (INK_SIDE * INK_SIDE)
 
 
 @final
@@ -105,12 +90,11 @@ class Pages:
             covered = sum(_area(bounds, frame.crop) for bounds in _pictured(page))
             return Page(_glyphs(page, frame), min(covered / frame.area, 1.0))
 
-    def render(self, index: int, longest: int) -> Picture:
+    def render(self, index: int, longest: int) -> Image.Image:
         with closing(self._page(index)) as page:
             frame = _frame(page)
             scale = min(MOST_DPI / POINTS_AN_INCH, longest / max(frame.width, frame.height))
-            image = page.render(scale=scale).to_pil().convert(COLOURS)
-            return Picture(image, _ink(image))
+            return page.render(scale=scale).to_pil().convert(COLOURS)
 
 
 def _frame(page: pdfium.PdfPage) -> Frame:

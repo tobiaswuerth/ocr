@@ -4,10 +4,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import final
 
-from ocrlayer.app.batching import Work
 from ocrlayer.app.discovery import HAS_OUTPUT, has_output
 from ocrlayer.app.events import Event, Failed, PageRead, Skipped, Started, Written
 from ocrlayer.app.jobs import Job
+from ocrlayer.app.work import Work
 from ocrlayer.core.errors import DocumentError
 from ocrlayer.core.naming import output_of
 
@@ -55,8 +55,8 @@ class Desk:
 
     def render(self, longest: int, order: int) -> Work:
         key = next(key for key, job in self._jobs.items() if job.waiting)
-        index, picture = self._jobs[key].render_next(longest)
-        return Work(key, index, picture, order)
+        index, image = self._jobs[key].render_next(longest)
+        return Work(key, index, image, order)
 
     def record(self, key: int, index: int, text: str) -> None:
         job = self._jobs.get(key)

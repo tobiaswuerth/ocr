@@ -1,5 +1,7 @@
 import os
+import tomllib
 from pathlib import Path
+from typing import cast
 
 import nox
 
@@ -7,7 +9,7 @@ nox.options.default_venv_backend = "uv"
 nox.options.error_on_missing_interpreters = True
 nox.options.reuse_venv = "yes"
 nox.options.stop_on_first_error = True
-nox.options.sessions = ("lint", "types", "tests-3.12", "tests-3.15", "lowest", "package")
+nox.options.sessions = ("lint", "types", "tests-3.12", "tests-3.15", "lowest", "package", "gpu")
 
 OLDEST = "3.12"
 PYTHONS = ("3.12", "3.13", "3.14", "3.15")
@@ -15,6 +17,8 @@ PLATFORMS = ("Linux", "Darwin", "Windows")
 MOST_WORKERS = 8
 WORKERS = str(min(MOST_WORKERS, os.cpu_count() or 1))
 TWINE = "twine@6.2.0"
+CUDA_BUILDS = ("torch", "torchvision")
+GPU_TIMEOUT = "300"
 BORN_DIGITAL = """
 import pikepdf, sys
 from pikepdf import Array, Dictionary, Name
@@ -107,3 +111,22 @@ def package(session: nox.Session) -> None:
         session.error(f"the installed ocr loaded the model for a page with text of its own:\n{said}")
     if not (sample / "paper_OCR.pdf").is_file():
         session.error("the installed ocr wrote no paper_OCR.pdf")
+
+
+def locked(name: str) -> str:
+    packages = cast("list[dict[str, str]]", tomllib.loads(Path("uv.lock").read_text(encoding="utf-8"))["package"])
+    version = next(each["version"] for each in packages if each["name"] == name)
+    return version.split("+")[0]
+
+
+@nox.session(python=OLDEST)
+def gpu(session: nox.Session) -> None:
+    exported = Path(session.create_tmp()) / "locked.txt"
+    skipped = [option for name in CUDA_BUILDS for option in ("--no-emit-package", name)]
+    command = ("uv", "export", "--locked", "--no-hashes", "--no-emit-project", *skipped, f"--output-file={exported}")
+    _ = session.run(*command, external=True, silent=True)
+    session.install("-r", str(exported))
+    session.install("--torch-backend=auto", *(f"{name}=={locked(name)}" for name in CUDA_BUILDS))
+    session.install("--no-deps", "-e", ".")
+    tests = ("pytest", "tests/gpu", "-q", "-m", "gpu", f"--timeout={GPU_TIMEOUT}")
+    _ = session.run(*tests, "--cov=ocrlayer.inference.cuda", "--cov-config=tests/gpu/coverage.toml")

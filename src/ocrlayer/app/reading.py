@@ -1,72 +1,156 @@
+import queue
+import threading
+from collections import deque
 from concurrent import futures
-from dataclasses import dataclass
 from typing import final
 
-from ocrlayer.app.batching import Work, chosen
+from PIL import Image
+
 from ocrlayer.app.ports import Reader
+from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
 
 LOOKAHEAD_BATCHES = 2
+FAILED = "the OCR model failed: {}"
+STOPPED_EARLY = "the OCR model stopped before reading every page it took"
 
 
-@dataclass(frozen=True, slots=True)
-class _Flight:
-    future: futures.Future[list[str]]
-    batch: list[Work]
+@final
+class _Results:
+    __slots__ = ("_done",)
+
+    def __init__(self) -> None:
+        self._done: queue.SimpleQueue[tuple[Work, str] | None] = queue.SimpleQueue()
+
+    def put(self, work: Work, text: str) -> None:
+        self._done.put((work, text))
+
+    def wake(self) -> None:
+        self._done.put(None)
+
+    def done(self, timeout: float | None) -> list[tuple[Work, str]]:
+        try:
+            found = [self._done.get(timeout=timeout)]
+        except queue.Empty:
+            return []
+        while not self._done.empty():
+            found.append(self._done.get_nowait())
+        return [each for each in found if each is not None]
+
+
+@final
+class _Queue:
+    __slots__ = ("_lock", "_stopped", "_taken", "_waiting", "results")
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._waiting: deque[Work] = deque()
+        self._taken: dict[int, Work] = {}
+        self._stopped = threading.Event()
+        self.results = _Results()
+
+    @property
+    def stopped(self) -> bool:
+        return self._stopped.is_set()
+
+    @property
+    def waiting(self) -> int:
+        return len(self._waiting)
+
+    @property
+    def taken(self) -> int:
+        return len(self._taken)
+
+    def put(self, work: Work) -> None:
+        with self._lock:
+            self._waiting.append(work)
+
+    def take(self) -> tuple[int, Image.Image] | None:
+        with self._lock:
+            if not self._waiting:
+                return None
+            work = self._waiting.popleft()
+            self._taken[work.order] = work
+            return work.order, work.image
+
+    def give(self, key: int, text: str, /) -> None:
+        with self._lock:
+            work = self._taken.pop(key, None)
+        if work is not None:
+            self.results.put(work, text)
+
+    def dropped(self) -> int:
+        with self._lock:
+            count = len(self._waiting) + len(self._taken)
+            self._waiting.clear()
+            self._taken.clear()
+        return count
+
+    def stop(self) -> None:
+        self._stopped.set()
+
+
+def _serve(reader: Reader, pages: _Queue) -> None:
+    try:
+        reader.read(pages)
+    finally:
+        pages.results.wake()
 
 
 @final
 class Reading:
-    __slots__ = ("_executor", "_flight", "_reader", "_waiting")
+    __slots__ = ("_executor", "_out", "_queue", "_reader", "_worker")
 
     def __init__(self, reader: Reader) -> None:
         self._reader = reader
-        self._waiting: list[Work] = []
-        self._flight: _Flight | None = None
-        self._executor = futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocrlayer-reader")
+        self._queue = _Queue()
+        self._out = 0
+        self._worker: futures.Future[None] | None = None
+        self._executor = futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr-reader")
 
     @property
     def busy(self) -> bool:
-        return self._flight is not None
+        return self._out > 0
 
     @property
     def longest(self) -> int:
         return self._reader.longest
 
     def has_room(self) -> bool:
-        return len(self._waiting) < LOOKAHEAD_BATCHES * self._reader.batch
+        return self._queue.waiting < LOOKAHEAD_BATCHES * self._reader.batch
 
     def add(self, work: Work) -> None:
-        self._waiting.append(work)
+        self._queue.put(work)
+        self._out += 1
 
-    def launch(self, *, more_coming: bool) -> bool:
-        if self._flight is not None or not self._waiting:
+    def launch(self) -> bool:
+        worker = self._worker
+        if not self._queue.waiting or (worker is not None and (not worker.done() or worker.exception() is not None)):
             return False
-        size = self._reader.batch
-        if len(self._waiting) < size and more_coming:
-            return False
-        batch = chosen(self._waiting, size)
-        self._waiting = [work for work in self._waiting if work not in batch]
-        images = [work.picture.image for work in batch]
-        self._flight = _Flight(self._executor.submit(self._reader.read, images), batch)
+        self._worker = self._executor.submit(_serve, self._reader, self._queue)
         return True
 
     def landed(self, timeout: float | None) -> list[tuple[Work, str]] | None:
-        flight = self._flight
-        if flight is None:
-            return None
-        done, _ = futures.wait([flight.future], timeout=timeout)
-        if not done:
-            return None
-        self._flight = None
-        error = flight.future.exception()
+        worker = self._worker
+        found = self._queue.results.done(timeout if worker is not None and not worker.done() else 0)
+        if found:
+            self._out -= len(found)
+            return found
+        if worker is not None and worker.done():
+            self._settle(worker)
+        return None
+
+    def _settle(self, worker: futures.Future[None]) -> None:
+        error = worker.exception()
         if error is not None:
-            message = f"the OCR model failed: {error}"
-            raise ReaderError(message) from error
-        return list(zip(flight.batch, flight.future.result(), strict=True))
+            self._worker = None
+            raise ReaderError(FAILED.format(error)) from error
+        if self._queue.taken:
+            raise ReaderError(STOPPED_EARLY)
 
     def clear(self) -> None:
-        self._waiting.clear()
+        self._out -= self._queue.dropped()
 
     def close(self) -> None:
+        self._queue.stop()
         self._executor.shutdown(wait=False, cancel_futures=True)

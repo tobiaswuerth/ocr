@@ -233,7 +233,8 @@ ancestors = ["ocrlayer"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib"]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-m", "not gpu"]
+markers = ["gpu: needs an NVIDIA GPU; the gpu session runs these, every other session leaves them out"]
 filterwarnings = [
     "error",
     # kernels (transformers imports it) builds three classes in a way Python 3.15 deprecates; ocr-layers is
@@ -248,6 +249,9 @@ xfail_strict = true
 [tool.coverage.run]
 source = ["ocrlayer", "tools"]
 branch = true
+# Runs only on an NVIDIA GPU, which CI's runners lack: the gpu session covers it in full (tests/gpu/coverage.toml).
+# Approved by the owner.
+omit = ["*/ocrlayer/inference/cuda.py"]
 
 [tool.coverage.report]
 fail_under = 100

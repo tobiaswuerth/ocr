@@ -1,112 +1,62 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Protocol, cast, final, override
+from typing import Protocol, cast, final
 
 import torch
 from PIL import Image
-from transformers import (
-    LightOnOcrForConditionalGeneration,
-    LightOnOcrProcessor,
-    StoppingCriteria,
-    StoppingCriteriaList,
-)
+from transformers import LightOnOcrForConditionalGeneration, LightOnOcrProcessor
 from transformers.utils import logging as transformers_logging
 
 from ocrlayer.core.errors import ReaderError
-from ocrlayer.core.loops import LOOP_LENGTH, looping, without_loop
 from ocrlayer.core.settings import AUTO, Settings
+from ocrlayer.inference.cuda import CUDA_BUDGET, flash, graphed
+from ocrlayer.inference.engine import Ends, Engine, Record, eager
+from ocrlayer.inference.parts import Model, Parts, Processor, prompted
+from ocrlayer.inference.plan import CPU_BUDGET, MPS_BUDGET, Layout, Machine, slots_for
+from ocrlayer.inference.slots import ATTENTION, Kernel
 
 MODEL = "lightonai/LightOnOCR-3-1B"
 REVISION = "23d544085c886bbdace647bcfab91203299417e2"
-PROMPT = "grounding"
 LONGEST = 1540
 MOST_NEW_TOKENS = 4096
-LOOP_STEP = 16
+CHECK = 16
 CUDA, MPS, CPU = "cuda", "mps", "cpu"
 DEVICES = (CUDA, MPS, CPU)
-MOST_BATCH = 16
-SMALL_BATCHES = MappingProxyType({MPS: 4, CPU: 2})
-GIB = 2**30
-MODEL_BYTES = 3 * GIB
-PAGE_BYTES = GIB // 3
+MOST_SLOTS = 64
+KERNELS: MappingProxyType[str, Kernel] = MappingProxyType({CUDA: flash})
+RECORDERS: MappingProxyType[str, Record] = MappingProxyType({CUDA: graphed})
+BUDGETS = MappingProxyType({CUDA: CUDA_BUDGET, MPS: MPS_BUDGET, CPU: CPU_BUDGET})
 UNAVAILABLE = MappingProxyType(
     {
         CUDA: "PyTorch sees no CUDA GPU: install a CUDA build of PyTorch (see the README) or pass --device cpu",
         MPS: "PyTorch sees no Apple GPU (MPS): pass --device cpu",
     }
 )
-OUT_OF_MEMORY = "the GPU ran out of memory reading a single page: close other programs using it or pass --device cpu"
+OUT_OF_MEMORY = "the GPU ran out of memory: close other programs using it, or pass a smaller --batch or --device cpu"
 UNLOADABLE = "{} could not be loaded ({}): the first run downloads it, so it needs the internet"
 
 
-class Features(Protocol):
+class Pages(Protocol):
     @property
-    def pooler_output(self) -> Sequence[torch.Tensor]: ...
+    def stopped(self) -> bool: ...
 
+    def take(self) -> tuple[int, Image.Image] | None: ...
 
-class Config(Protocol):
-    @property
-    def image_token_id(self) -> int: ...
-
-
-class Embedding(Protocol):
-    def __call__(self, ids: torch.Tensor, /) -> torch.Tensor: ...
-
-
-class Model(Protocol):
-    @property
-    def config(self) -> Config: ...
-
-    def get_image_features(
-        self, *, pixel_values: torch.Tensor, image_sizes: torch.Tensor, return_dict: bool
-    ) -> Features: ...
-
-    def get_input_embeddings(self) -> Embedding: ...
-
-    def generate(self, **inputs: object) -> torch.Tensor: ...
-
-
-class Tokenizer(Protocol):
-    padding_side: str
-
-    @property
-    def all_special_ids(self) -> list[int]: ...
-
-
-class Processor(Protocol):
-    @property
-    def tokenizer(self) -> Tokenizer: ...
-
-    def apply_chat_template(
-        self, conversation: Sequence[Sequence[Mapping[str, object]]], **options: object
-    ) -> Mapping[str, torch.Tensor]: ...
-
-    def batch_decode(self, ids: Sequence[Sequence[int]], *, skip_special_tokens: bool) -> list[str]: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Machine:
-    cuda: Callable[[], bool]
-    mps: Callable[[], bool]
-    memory: Callable[[], tuple[int, int]]
-    emptied: Callable[[], None]
+    def give(self, key: int, text: str, /) -> None: ...
 
 
 MACHINE = Machine(
-    torch.cuda.is_available, torch.backends.mps.is_available, torch.cuda.mem_get_info, torch.cuda.empty_cache
+    torch.cuda.is_available,
+    torch.backends.mps.is_available,
+    torch.cuda.mem_get_info,
+    torch.cuda.empty_cache,
+    torch.cuda.reset_peak_memory_stats,
+    torch.cuda.memory_allocated,
+    torch.cuda.max_memory_allocated,
+    torch.mps.recommended_max_memory,
+    torch.mps.driver_allocated_memory,
 )
-
-
-@final
-class _Looped(StoppingCriteria):
-    @override
-    def __call__(
-        self, input_ids: torch.LongTensor, scores: tuple[torch.Tensor] | None, **kwargs: object
-    ) -> torch.BoolTensor:
-        checked = input_ids.shape[1] % LOOP_STEP == 0
-        found = [checked and looping([int(token) for token in row[-LOOP_LENGTH:]]) for row in input_ids]
-        return cast("torch.BoolTensor", torch.tensor(found, dtype=torch.bool, device=input_ids.device))
 
 
 def device_of(asked: str, machine: Machine) -> str:
@@ -118,79 +68,41 @@ def device_of(asked: str, machine: Machine) -> str:
     return asked
 
 
-def batch_for(device: str, machine: Machine) -> int:
-    if device != CUDA:
-        return SMALL_BATCHES[device]
-    free, _ = machine.memory()
-    return max(1, min(MOST_BATCH, (free - MODEL_BYTES) // PAGE_BYTES))
-
-
-@dataclass(frozen=True, slots=True)
-class Parts:
-    net: Model
-    processor: Processor
-    device: str
-    dtype: torch.dtype
+def within_memory[T](work: Callable[[], T]) -> T:
+    try:
+        return work()
+    except torch.OutOfMemoryError as full:
+        raise ReaderError(OUT_OF_MEMORY) from full
 
 
 @final
 class LightOnReader:
-    __slots__ = ("_dtype", "_machine", "_net", "_processor", "batch", "device")
+    __slots__ = ("_engine", "batch", "device")
 
     model = f"{MODEL}@{REVISION[:8]}"
     longest = LONGEST
 
-    def __init__(self, parts: Parts, batch: int, machine: Machine) -> None:
-        self._net, self._processor, self._dtype, self._machine = parts.net, parts.processor, parts.dtype, machine
-        self.device, self.batch = parts.device, batch
+    def __init__(self, engine: Engine, device: str) -> None:
+        self._engine, self.device, self.batch = engine, device, engine.count
 
-    def _embedded(self, inputs: Mapping[str, torch.Tensor]) -> torch.Tensor:
-        ids = inputs["input_ids"].to(self.device)
-        features = [
-            self._net.get_image_features(
-                pixel_values=inputs["pixel_values"][at : at + 1].to(self.device, self._dtype),
-                image_sizes=inputs["image_sizes"][at : at + 1],
-                return_dict=True,
-            ).pooler_output[0]
-            for at in range(ids.shape[0])
-        ]
-        embedded = self._net.get_input_embeddings()(ids)
-        placed = (ids == self._net.config.image_token_id).unsqueeze(-1)
-        return embedded.masked_scatter(placed, torch.cat(features).to(embedded.dtype))
+    def read(self, pages: Pages, /) -> None:
+        within_memory(lambda: self._serve(pages))
 
-    def _read(self, images: Sequence[Image.Image]) -> list[str]:
-        inputs = self._processor.apply_chat_template(
-            [
-                [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": PROMPT}]}]
-                for image in images
-            ],
-            add_generation_prompt=True,
-            tokenize=True,
-            return_dict=True,
-            return_tensors="pt",
-            processor_kwargs={"padding": True},
-        )
-        with torch.inference_mode():
-            made = self._net.generate(
-                inputs_embeds=self._embedded(inputs),
-                attention_mask=inputs["attention_mask"].to(self.device),
-                max_new_tokens=MOST_NEW_TOKENS,
-                stopping_criteria=StoppingCriteriaList([_Looped()]),
-            )
-        special = set(self._processor.tokenizer.all_special_ids)
-        rows = [[int(token) for token in row if int(token) not in special] for row in made]
-        return self._processor.batch_decode([list(without_loop(row)) for row in rows], skip_special_tokens=True)
-
-    def read(self, images: Sequence[Image.Image]) -> list[str]:
+    def _serve(self, pages: Pages) -> None:
+        engine = self._engine
         try:
-            return self._read(images)
-        except torch.OutOfMemoryError as full:
-            self._machine.emptied()
-            if len(images) == 1:
-                raise ReaderError(OUT_OF_MEMORY) from full
-        half = len(images) // 2
-        self.batch = half
-        return self.read(images[:half]) + self.read(images[half:])
+            while not pages.stopped:
+                for slot in engine.free():
+                    taken = pages.take()
+                    if taken is None:
+                        break
+                    engine.start(slot, *taken)
+                if not engine.active:
+                    return
+                for key, text in engine.advance():
+                    pages.give(key, text)
+        finally:
+            engine.clear()
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,10 +112,8 @@ class Loading:
 
 
 class GenerationSettings(Protocol):
-    do_sample: bool
-    temperature: float | None
-    top_p: float | None
-    top_k: int | None
+    @property
+    def eos_token_id(self) -> int | list[int] | None: ...
 
 
 class Loadable(Model, Protocol):
@@ -236,6 +146,12 @@ def processor_from(source: str, revision: str | None) -> Callable[[], Processor]
 LOADING = Loading(net_from(MODEL, REVISION), processor_from(MODEL, REVISION))
 
 
+def _ends(net: Loadable, processor: Processor) -> Ends:
+    stops = net.generation_config.eos_token_id
+    listed = [] if stops is None else [stops] if isinstance(stops, int) else stops
+    return Ends(frozenset(listed), frozenset(processor.tokenizer.all_special_ids), MOST_NEW_TOKENS, CHECK)
+
+
 def loaded(settings: Settings, machine: Machine = MACHINE, loading: Loading = LOADING) -> LightOnReader:
     transformers_logging.set_verbosity_error()
     transformers_logging.disable_progress_bar()
@@ -245,8 +161,11 @@ def loaded(settings: Settings, machine: Machine = MACHINE, loading: Loading = LO
         net, processor = loading.net(dtype), loading.processor()
     except OSError as missing:
         raise ReaderError(UNLOADABLE.format(MODEL, missing)) from missing
-    settings_of = net.generation_config
-    settings_of.do_sample, settings_of.temperature, settings_of.top_p, settings_of.top_k = False, None, None, None
-    processor.tokenizer.padding_side = "left"
     placed = net.to(device).eval()
-    return LightOnReader(Parts(placed, processor, device, dtype), settings.batch or batch_for(device, machine), machine)
+    placed.model.language_model.set_attn_implementation(ATTENTION)
+    blank = Image.new("RGB", (LONGEST, LONGEST), "white")
+    longest_prompt = prompted(processor, blank)["input_ids"].shape[1]
+    parts = Parts(placed, processor, device, dtype)
+    layout = Layout(parts, _ends(placed, processor), longest_prompt, KERNELS.get(device))
+    count = within_memory(lambda: slots_for(layout, machine, BUDGETS[device], settings.batch or MOST_SLOTS, blank))
+    return LightOnReader(within_memory(lambda: layout.engine(count, RECORDERS.get(device, eager))), device)

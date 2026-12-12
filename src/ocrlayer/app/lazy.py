@@ -1,11 +1,9 @@
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import final
 
-from PIL import Image
-
 from ocrlayer.app.events import Event, Loaded, Loading
-from ocrlayer.app.ports import Reader
+from ocrlayer.app.ports import Pages, Reader
 
 
 @final
@@ -37,5 +35,5 @@ class LazyReader:
     def batch(self) -> int:
         return self._reader().batch
 
-    def read(self, images: Sequence[Image.Image]) -> list[str]:
-        return self._reader().read(images)
+    def read(self, pages: Pages, /) -> None:
+        self._reader().read(pages)
