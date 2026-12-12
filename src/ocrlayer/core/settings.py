@@ -7,3 +7,9 @@ AUTO = "auto"
 class Settings:
     device: str = AUTO
     batch: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Devices:
+    usable: tuple[str, ...]
+    hint: str = ""

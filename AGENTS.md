@@ -10,12 +10,15 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
   `inference`, pywebview in `interfaces.ui.window` and `interfaces.ui.app`.
 - The real model never runs in the gate: `tests/tiny.py` builds a tiny LightOnOCR from scratch, and
   `tests/fakes.py` reads pages by their background shade.
-- Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`; never edit it.
+- Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`, and the icon
+  (`interfaces/ui/static/icon.png`, `icon.ico`) and `docs/header.svg` by `python -m tools art --write`; never edit them.
 - Ruff rule COM812 is off: it conflicts with the formatter.
 - Decisions of the owner:
   - Ruff D (docstrings restate the code) and CPY001 (the license is in LICENSE) off.
   - Ruff N802 off in `typings/` alone: stubs spell the libraries' names; `tests/tools/test_stubs.py` checks them.
   - Python 3.15 is supported; pytest ignores the DeprecationWarning `kernels` raises there for three of its classes,
     each by its text.
+  - pytest ignores PyTorch's warning that a virtual Mac's GPU lacks Metal 2.0, by its text: GitHub's macOS runners
+    raise it when transformers is imported.
   - `src/ocrlayer/inference/cuda.py` runs only on an NVIDIA GPU: the other sessions leave it out of coverage, and the
     local `gpu` session tests it on the real GPU and covers it in full. Keep every CUDA-only line in that module.

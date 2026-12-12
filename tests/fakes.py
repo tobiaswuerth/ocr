@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from ocrlayer.app.ports import Pages
+from ocrlayer.core.phases import Phase
 from ocrlayer.inference.engine import Runner, Step, Steps
 from ocrlayer.inference.plan import Machine
 
@@ -28,6 +29,7 @@ class FakeReader:
     device: str = "fake"
     longest: int = 200
     reads: list[int] = field(default_factory=list[int])
+    compiles: bool = False
 
     def _answer(self, image: Image.Image) -> str:
         shade = shade_of(image)
@@ -35,6 +37,9 @@ class FakeReader:
         return self.answers[near[0]] if near else ""
 
     def read(self, pages: Pages, /) -> None:
+        if self.compiles:
+            pages.tell(Phase.COMPILING)
+            pages.tell(Phase.READING)
         count = 0
         while (taken := pages.take()) is not None:
             key, image = taken
@@ -50,6 +55,8 @@ class ListPages:
     expected: int = 0
     given: dict[int, str] = field(default_factory=dict[int, str])
     taken: int = 0
+    unwanted: frozenset[int] = frozenset()
+    told: list[Phase] = field(default_factory=list[Phase])
 
     def take(self) -> tuple[int, Image.Image] | None:
         if self.taken == len(self.images):
@@ -59,6 +66,12 @@ class ListPages:
 
     def give(self, key: int, text: str, /) -> None:
         self.given[key] = text
+
+    def wanted(self, key: int, /) -> bool:
+        return key not in self.unwanted
+
+    def tell(self, phase: Phase, /) -> None:
+        self.told.append(phase)
 
 
 def machine(*, cuda: bool = False, mps: bool = False, mps_free: int = 0) -> Machine:

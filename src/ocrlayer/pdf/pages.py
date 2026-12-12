@@ -116,8 +116,9 @@ def _glyphs(page: pdfium.PdfPage, frame: Frame) -> tuple[Glyph, ...]:
 def _holds_picture(page: pdfium.PdfPage, each: pdfium.PdfObject) -> bool:
     if each.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
         return True
-    pictures = page.get_objects([pdfium_c.FPDF_PAGEOBJ_IMAGE], form=each)
-    return each.type == pdfium_c.FPDF_PAGEOBJ_FORM and any(True for _ in pictures)
+    return each.type == pdfium_c.FPDF_PAGEOBJ_FORM and any(
+        True for _ in page.get_objects([pdfium_c.FPDF_PAGEOBJ_IMAGE], form=each)
+    )
 
 
 def _pictured(page: pdfium.PdfPage) -> list[Rectangle]:

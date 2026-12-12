@@ -76,3 +76,13 @@ def test_text_without_tables_is_unchanged() -> None:
 
 def test_a_cell_outside_any_row_opens_one() -> None:
     assert tables_as_markdown("<table><td>a</td><td>b</td></table>") == "| a | b |\n| --- | --- |"
+
+
+def test_cells_and_rows_without_end_tags_keep_their_text() -> None:
+    converted = tables_as_markdown("<table><tr><td>a<td>b<tr><td>c<td>d</table>")
+    assert converted == "| a | b |\n| --- | --- |\n| c | d |"
+
+
+def test_a_span_that_is_no_number_is_written_escaped() -> None:
+    converted = tables_as_markdown("<table><tr><td colspan='2\" x=\"y'>a</td></tr></table>")
+    assert converted == '<table><tr><td colspan="2&quot; x=&quot;y">a</td></tr></table>'

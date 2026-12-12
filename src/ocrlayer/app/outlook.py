@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, final
 
-from ocrlayer.app.events import Event, Failed, Found, PageRead, Skipped, Started, Written
+from ocrlayer.app.events import Cancelled, Event, Failed, Found, PageRead, Skipped, Started, Written
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,7 +35,12 @@ class Outlook:
             case PageRead(run=run, source=source):
                 self._files[run, source] -= 1
                 self._unread -= 1
-            case Written(run=run, source=source) | Failed(run=run, source=source) | Skipped(run=run, source=source):
+            case (
+                Written(run=run, source=source)
+                | Failed(run=run, source=source)
+                | Skipped(run=run, source=source)
+                | Cancelled(run=run, source=source)
+            ):
                 self._ended(self._files.pop((run, source), None))
             case _:
                 pass

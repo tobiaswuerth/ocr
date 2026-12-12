@@ -113,7 +113,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.hatch.build.targets.sdist]
-include = ["src/ocrlayer", "tests", "LICENSE", "README.md", "CHANGELOG.md"]
+include = ["src/ocrlayer", "tests", "tools", "typings", "LICENSE", "README.md", "CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ocrlayer"]
@@ -244,6 +244,9 @@ filterwarnings = [
     "ignore:type builtins\\.Backend has multiple Py_tp_repr:DeprecationWarning",
     "ignore:type builtins\\.BuildLayout has multiple Py_tp_repr:DeprecationWarning",
     "ignore:type builtins\\.DigestAlgorithm has multiple Py_tp_repr:DeprecationWarning",
+    # GitHub's macOS runners are virtual machines without Metal 2.0, and transformers asks for an Apple GPU when it is
+    # imported; PyTorch warns there, never on a real Mac. This exact message alone, approved by the owner.
+    "ignore:Skipping device Apple Paravirtual device that does not support Metal 2\\.0:UserWarning",
 ]
 timeout = 10  # the slowest test takes about 1 s here; CI runners are slower
 xfail_strict = true

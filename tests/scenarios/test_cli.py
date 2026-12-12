@@ -1,4 +1,5 @@
 import io
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import override
@@ -7,13 +8,16 @@ import pikepdf
 import pypdfium2 as pdfium
 import pytest
 
+from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
+from ocrlayer.interfaces.terminal import COMPILING
 from ocrlayer.pdf.draft import NOTE_KEY
 from tests.fakes import FakeReader
+from tests.folders import refusing_new_files
 from tests.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of, scanned
 
 PAGE_ONE = """![title](100,50,900,80) # Chapter One
@@ -28,6 +32,7 @@ PAGE_ONE = """![title](100,50,900,80) # Chapter One
 """
 PAGE_TWO = "![text](100,100,500,120) Second page text."
 ANSWERS = {40: PAGE_ONE, 80: PAGE_TWO}
+LONG_NATIVE = "A born digital page whose own text is long enough to need no reading"
 
 
 @dataclass(slots=True)
@@ -219,13 +224,22 @@ def test_a_failing_model_stops_the_run_and_writes_nothing(tmp_path: Path) -> Non
     assert sorted(each.name for each in tmp_path.iterdir()) == ["a.pdf"]
 
 
-def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
-    def interrupt(_: Settings) -> Reader:
-        raise KeyboardInterrupt
+class InterruptedWhileLoading(io.StringIO):
+    """Ctrl+C reaches the main thread: here while it says the model loads."""
 
-    out = io.StringIO()
-    assert main([str(scanned(tmp_path / "a.pdf", 40))], interrupt, out) == INTERRUPTED
-    assert "interrupted" in out.getvalue()
+    @override
+    def write(self, s: str, /) -> int:
+        if s.startswith("loading"):
+            raise KeyboardInterrupt
+        return super().write(s)
+
+
+def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
+    out = InterruptedWhileLoading()
+    quits: list[int] = []
+    assert main([str(scanned(tmp_path / "a.pdf", 40))], Loads(FakeReader(ANSWERS)), out, quits.append) == INTERRUPTED
+    assert out.getvalue().endswith("\ninterrupted: files not finished were left as they were\n")
+    assert quits == [INTERRUPTED]
     assert sorted(each.name for each in tmp_path.iterdir()) == ["a.pdf"]
 
 
@@ -245,7 +259,9 @@ def test_wrong_arguments_show_the_usage(argv: list[str], capsys: pytest.CaptureF
     assert "usage: ocr " in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("argv, said", [(["--help"], "_OCR.pdf next to it"), (["--version"], "ocr-layers 0.1.0")])
+@pytest.mark.parametrize(
+    "argv, said", [(["--help"], "_OCR.pdf next to it"), (["--version"], f"{PRODUCT} {__version__}")]
+)
 def test_help_and_version_are_shown(argv: list[str], said: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(argv, Loads(FakeReader({}))) == OK
     assert said in capsys.readouterr().out
@@ -295,4 +311,65 @@ def test_the_output_names_the_tool_and_model_that_made_it(tmp_path: Path) -> Non
     done = run(scanned(tmp_path / "a.pdf", 40))
     assert done.code == 0
     with pikepdf.open(tmp_path / "a_OCR.pdf") as pdf:
-        assert str(pdf.docinfo[pikepdf.Name(NOTE_KEY)]) == f"ocr-layers 0.1.0 with {MODEL}"
+        assert str(pdf.docinfo[pikepdf.Name(NOTE_KEY)]) == f"{PRODUCT} {__version__} with {MODEL}"
+
+
+def test_a_name_the_console_cannot_show_is_shown_replaced_and_the_run_goes_on(tmp_path: Path) -> None:
+    for name in ("a.pdf", "notes \u2713.pdf", "z.pdf"):
+        _ = pdf_of(tmp_path / name, [Sheet(text=((72, 700, LONG_NATIVE),))])
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
+    assert main([str(tmp_path)], Loads(FakeReader(ANSWERS)), out) == OK
+    out.flush()
+    said = raw.getvalue().decode("cp1252")
+    assert "notes ?.pdf -> notes ?_OCR.pdf" in said
+    assert said.endswith("3 written, 0 skipped, 0 failed\n")
+
+
+def test_a_folder_that_refuses_new_files_fails_its_file_at_once(tmp_path: Path) -> None:
+    locked = tmp_path / "locked"
+    _ = pdf_of(locked / "a.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    _ = pdf_of(tmp_path / "b.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    with refusing_new_files(locked):
+        done = run(tmp_path)
+    assert done.code == FAILED
+    assert (
+        f"failed {Path('locked', 'a.pdf')}: it cannot be written to a_OCR.pdf ([Errno 13] Permission denied"
+        in done.said
+    )
+    assert (tmp_path / "b_OCR.pdf").is_file()
+
+
+def test_a_folder_named_like_the_output_is_no_output(tmp_path: Path) -> None:
+    _ = pdf_of(tmp_path / "x.pdf", [Sheet(text=((72, 700, LONG_NATIVE),))])
+    (tmp_path / "x_OCR.pdf").mkdir()
+    done = run(tmp_path)
+    assert done.code == FAILED
+    assert re.search(r"failed x\.pdf: it cannot be written to x_OCR\.pdf \((?!None\)).+\)", done.said)
+
+
+def test_compiling_the_model_is_announced_before_the_pages_it_speeds_up(tmp_path: Path) -> None:
+    done = run(scanned(tmp_path / "a.pdf", 40), reader=FakeReader(ANSWERS, compiles=True))
+    assert done.code == OK
+    lines = done.said.splitlines()
+    assert lines.index(COMPILING) < next(index for index, line in enumerate(lines) if "-> a_OCR.pdf" in line)
+
+
+def test_the_summary_counts_files_written_skipped_and_failed(tmp_path: Path) -> None:
+    for name in ("a", "b", "c", "d"):
+        _ = scanned(tmp_path / f"{name}.pdf", 40)
+    for name in ("c", "d"):
+        _ = scanned(tmp_path / f"{name}_OCR.pdf", 40)
+    for name in ("e", "f"):
+        _ = (tmp_path / f"{name}.pdf").write_bytes(b"not a pdf")
+    done = run(tmp_path)
+    assert done.code == FAILED
+    assert done.said.splitlines()[-1] == "2 written, 2 skipped, 2 failed"
+
+
+def test_a_path_the_system_cannot_look_up_fails_alone(tmp_path: Path) -> None:
+    good = scanned(tmp_path / "b.pdf", 40)
+    done = run(tmp_path / ("x" * 300 + ".pdf"), good)
+    assert done.code == FAILED
+    assert any(line.startswith("failed ") and "it cannot be looked up (" in line for line in done.said.splitlines())
+    assert (tmp_path / "b_OCR.pdf").is_file()

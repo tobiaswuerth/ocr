@@ -1,42 +1,29 @@
-import itertools
-import queue
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from typing import final
 
 from ocrlayer.app.discovery import Candidate, Skip, discovered
-from ocrlayer.app.events import Event, Failed, Finished, Found, Skipped, Submitted
+from ocrlayer.app.events import Cancelled, Event, Failed, Finished, Found, Skipped, Submitted
 
 QUEUED = "is queued already"
 
 
 @final
 class Intake:
-    __slots__ = ("_files", "_inbox", "_left", "_notify", "_numbers", "_queued")
+    __slots__ = ("_files", "_left", "_notify", "_queued")
 
     def __init__(self, notify: Callable[[Event], None]) -> None:
         self._notify = notify
-        self._inbox: queue.Queue[tuple[int, tuple[Path, ...]]] = queue.Queue()
-        self._numbers = itertools.count(1)
         self._files: deque[tuple[int, Path]] = deque()
         self._left: dict[int, int] = {}
         self._queued: set[Path] = set()
-
-    def submit(self, paths: Sequence[Path]) -> int:
-        run = next(self._numbers)
-        self._inbox.put((run, tuple(paths)))
-        return run
 
     @property
     def pending(self) -> bool:
         return bool(self._files)
 
-    def take(self, timeout: float | None) -> bool:
-        try:
-            run, paths = self._inbox.get(timeout=timeout) if timeout else self._inbox.get_nowait()
-        except queue.Empty:
-            return False
+    def add(self, run: int, paths: tuple[Path, ...]) -> None:
         self._notify(Submitted(run, paths))
         self._left[run] = 0
         for found in discovered(paths):
@@ -52,7 +39,6 @@ class Intake:
             else:
                 self._notify(Failed(run, found.path, found.problem))
         self._settled(run)
-        return True
 
     def next_file(self) -> tuple[int, Path]:
         return self._files.popleft()
@@ -62,11 +48,12 @@ class Intake:
         self._left[run] -= 1
         self._settled(run)
 
-    def drop_all(self, problem: str) -> None:
-        while self._files:
-            run, source = self._files.popleft()
-            self._notify(Failed(run, source, problem))
-            self.finish(run, source)
+    def drop(self, run: int | None, problem: str | None) -> None:
+        dropped = [each for each in self._files if run is None or each[0] == run]
+        self._files = deque(each for each in self._files if each not in dropped)
+        for each_run, source in dropped:
+            self._notify(Cancelled(each_run, source) if problem is None else Failed(each_run, source, problem))
+            self.finish(each_run, source)
 
     def _settled(self, run: int) -> None:
         if self._left[run] == 0:

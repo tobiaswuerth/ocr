@@ -1,0 +1,177 @@
+.cancel {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 1px 10px;
+  font-size: 12px;
+}
+
+.cancel:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.empty {
+  margin: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.run {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.run header {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.bar {
+  overflow: hidden;
+  height: 4px;
+  margin: 8px 0 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.bar.waiting {
+  background: repeating-linear-gradient(-45deg, var(--accent-soft) 0 8px, var(--line) 8px 16px);
+  background-size: 22.6px 100%;
+  animation: stripes 0.8s linear infinite;
+}
+
+@keyframes stripes {
+  to {
+    background-position: 22.6px 0;
+  }
+}
+
+ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.file .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file .pill {
+  justify-self: end;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.file .detail {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file .bar {
+  grid-column: 1 / -1;
+}
+
+.file.reading .pill,
+.file.writing .pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.file.waiting .pill {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.file.done .pill {
+  color: var(--good);
+}
+
+.file.cancelled .name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.file.failed .pill,
+.file.failed .detail {
+  color: var(--bad);
+}
+
+.more {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.file.failed .detail,
+.file.skipped .detail {
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar.waiting,
+  .file.waiting .pill {
+    animation: none;
+  }
+}

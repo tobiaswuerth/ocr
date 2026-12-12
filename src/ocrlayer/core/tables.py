@@ -6,6 +6,7 @@ from typing import final, override
 
 TABLE = re.compile(r"<table\b.*?</table>", re.IGNORECASE | re.DOTALL)
 CELLS = frozenset({"td", "th"})
+ENDING = CELLS | frozenset({"tr", "table"})
 SPANS = ("colspan", "rowspan")
 BREAK = "<br>"
 SPACES = re.compile(r"[ \t\r\n]+")
@@ -42,22 +43,29 @@ class _Reader(HTMLParser):
             table.depth += 1
             table.nested = table.nested or table.depth > 1
         elif tag == "tr":
+            self._end_cell()
             table.rows.append([])
         elif tag in CELLS:
+            self._end_cell()
             table.text, table.head = [], tag == "th"
             table.spans = tuple((name, value) for name, value in attrs if name in SPANS and value and value != ONE)
         elif tag == "br" and table.text is not None:
             table.text.append(BREAK)
 
-    @override
-    def handle_endtag(self, tag: str) -> None:
+    # The model leaves out end tags HTML allows to leave out: a cell or row ends where the next one starts.
+    def _end_cell(self) -> None:
         table = self.table
-        if tag in CELLS and table.text is not None:
+        if table.text is not None:
             if not table.rows:
                 table.rows.append([])
             words = SPACES.sub(" ", "".join(table.text)).strip()
             table.rows[-1].append(Cell(words.replace(f" {BREAK} ", BREAK), table.head, table.spans))
             table.text = None
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ENDING:
+            self._end_cell()
 
     @override
     def handle_data(self, data: str) -> None:
@@ -78,7 +86,7 @@ def _markdown(rows: list[list[Cell]]) -> str:
 def _html(rows: list[list[Cell]]) -> str:
     def cell(each: Cell) -> str:
         tag = "th" if each.head else "td"
-        spans = "".join(f' {name}="{value}"' for name, value in each.spans)
+        spans = "".join(f' {name}="{html.escape(value)}"' for name, value in each.spans)
         return f"<{tag}{spans}>{html.escape(each.text, quote=False).replace('&lt;br&gt;', BREAK)}</{tag}>"
 
     return "<table>" + "".join("<tr>" + "".join(map(cell, row)) + "</tr>" for row in rows) + "</table>"

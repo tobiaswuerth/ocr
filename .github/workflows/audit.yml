@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # with pipefail: a failed freeze must not leave pip-audit an empty list to pass
+
 jobs:
   dependencies:
     name: dependencies (${{ matrix.resolution }})

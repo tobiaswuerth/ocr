@@ -1,6 +1,7 @@
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import override
 
 import pytest
 from PIL import Image
@@ -13,6 +14,7 @@ from ocrlayer.app.work import Work
 from ocrlayer.core.errors import ReaderError
 
 WAIT = 5.0
+SETTLE_TRIES = 3
 BOOK = Path("/shelf/book.pdf")
 
 
@@ -52,8 +54,9 @@ def started(reader: Held, *orders: int, outlook: Outlook | None = None) -> Readi
 
 
 def settled(reading: Reading) -> None:
-    while reading.landed(WAIT) is None:
-        pass
+    for _ in range(SETTLE_TRIES):
+        if reading.landed(WAIT) is not None:
+            return
 
 
 def test_a_reader_that_ends_before_giving_back_a_page_it_took_is_an_error() -> None:
@@ -62,7 +65,7 @@ def test_a_reader_that_ends_before_giving_back_a_page_it_took_is_an_error() -> N
     reader.proceed.set()
     with pytest.raises(ReaderError, match=STOPPED_EARLY):
         settled(reading)
-    reading.clear()
+    reading.drop(None)
     assert not reading.busy
     assert reading.landed(0) is None
 
@@ -79,7 +82,7 @@ def test_closing_tells_a_running_reader_to_stop() -> None:
 def test_a_page_dropped_while_its_reader_runs_is_not_reported() -> None:
     reader = Held()
     reading = started(reader, 0, 1)
-    reading.clear()
+    reading.drop(None)
     reader.proceed.set()
     assert reading.landed(WAIT) is None
     assert not reading.busy
@@ -103,3 +106,48 @@ def test_the_reader_sees_how_many_pages_are_still_expected() -> None:
     reader.proceed.set()
     assert reading.landed(WAIT) == [(work(0), "text")]
     assert reader.saw_expected == [7]
+
+
+def test_dropping_a_job_takes_its_pages_back_and_leaves_the_rest() -> None:
+    reader = Held()
+    reading = Reading(reader, Outlook())
+    reading.add(work(0))
+    reading.add(Work(2, 0, Image.new("RGB", (4, 4)), 1))
+    reading.drop(frozenset({1}))
+    assert reading.launch()
+    assert reader.started.wait(WAIT)
+    reader.proceed.set()
+    assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]
+
+
+def test_the_reader_is_kept_two_batches_ahead() -> None:
+    reading = Reading(Held(batch=2), Outlook())
+    added = 0
+    while reading.has_room():
+        reading.add(work(added))
+        added += 1
+    assert added == 4
+
+
+@dataclass(slots=True)
+class HeldTwo(Held):
+    @override
+    def read(self, pages: Pages, /) -> None:
+        taken = [pages.take(), pages.take()]
+        self.started.set()
+        _ = self.proceed.wait(WAIT)
+        for each in taken:
+            if each is not None:
+                pages.give(each[0], "text")
+
+
+def test_dropping_a_job_while_the_reader_holds_its_page_keeps_the_other_jobs_page() -> None:
+    reader = HeldTwo()
+    reading = Reading(reader, Outlook())
+    reading.add(work(0))
+    reading.add(Work(2, 0, Image.new("RGB", (4, 4)), 1))
+    assert reading.launch()
+    assert reader.started.wait(WAIT)
+    reading.drop(frozenset({1}))
+    reader.proceed.set()
+    assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]

@@ -1,3 +1,5 @@
+import ast
+import importlib.util
 import runpy
 import sys
 from pathlib import Path
@@ -32,3 +34,23 @@ def test_the_package_runs_as_a_script(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as ended:
         _ = runpy.run_path(str(Path(main.__code__.co_filename)), run_name="__main__")
     assert ended.value.code == 0
+
+
+RELEASE_PATH = ("tools.__main__", "tools.release", "tools.check_package", "tools.findings")
+
+
+def test_the_checks_a_release_runs_need_nothing_but_the_standard_library() -> None:
+    for module in RELEASE_PATH:
+        found = importlib.util.find_spec(module)
+        assert found is not None
+        assert found.origin is not None
+        tree = ast.parse(Path(found.origin).read_text(encoding="utf-8"))
+        imported = [alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names]
+        imported += [
+            f"{node.module}.{alias.name}" if node.module == "tools" else node.module or ""
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+        ]
+        outside = [name for name in imported if name.split(".")[0] not in sys.stdlib_module_names]
+        assert all(name in RELEASE_PATH for name in outside), (module, outside)

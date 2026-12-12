@@ -77,6 +77,17 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: art
+        name: the icon and the README header are what tools/art.py makes
+        entry: python -m tools art
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: no-suppressions
+        name: no inline suppression of a check (each needs the owner's approval first)
+        entry: '#\s*(noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no\s*cover)'
+        language: pygrep
+        types: [python]
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: 17e12779811926f000bdfa1795f9e3735dd71ac3 # frozen: 0.26

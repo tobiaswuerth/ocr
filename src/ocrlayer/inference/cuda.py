@@ -1,3 +1,4 @@
+import gc
 import os
 from collections.abc import Callable
 from importlib.util import find_spec
@@ -56,7 +57,8 @@ def _workspace(layout: Layout, machine: Machine, blank: Image.Image) -> int:
     before = machine.allocated()
     probe.start(0, 0, blank)
     used = machine.peak() - before
-    probe.clear()
+    del probe
+    _ = gc.collect()  # the probe engine refers to itself: free its memory before the free memory is measured
     return used + MARGIN
 
 

@@ -1,26 +1,32 @@
+import importlib
 import sys
 from types import MappingProxyType
+from typing import Protocol, cast
 
-from tools import check_dead, check_imports, check_package, check_shape, check_twins, font, release
-
-CHECKS = MappingProxyType(
+# Each check is imported only when it runs: the release jobs run the release checks on a bare Python, without the
+# libraries the other checks need.
+CHECKS = ("art", "dead", "font", "imports", "package", "release", "shape", "twins")
+MODULES = MappingProxyType(
     {
-        "dead": check_dead.main,
-        "font": font.main,
-        "imports": check_imports.main,
-        "package": check_package.main,
-        "release": release.main,
-        "shape": check_shape.main,
-        "twins": check_twins.main,
+        "dead": "check_dead",
+        "imports": "check_imports",
+        "package": "check_package",
+        "shape": "check_shape",
+        "twins": "check_twins",
     }
 )
+
+
+class Check(Protocol):
+    def main(self, argv: list[str], /) -> int: ...
 
 
 def main(argv: list[str]) -> int:
     if not argv or argv[0] not in CHECKS:
         _ = sys.stderr.write(f"usage: python -m tools ({' | '.join(CHECKS)}) [arguments]\n")
         return 2
-    return CHECKS[argv[0]](argv[1:])
+    check = cast("Check", cast("object", importlib.import_module(f"tools.{MODULES.get(argv[0], argv[0])}")))
+    return check.main(argv[1:])
 
 
 if __name__ == "__main__":

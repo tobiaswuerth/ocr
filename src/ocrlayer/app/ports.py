@@ -2,6 +2,8 @@ from typing import Protocol
 
 from PIL import Image
 
+from ocrlayer.core.phases import Phase
+
 
 class Pages(Protocol):
     @property
@@ -13,6 +15,10 @@ class Pages(Protocol):
     def take(self) -> tuple[int, Image.Image] | None: ...
 
     def give(self, key: int, text: str, /) -> None: ...
+
+    def wanted(self, key: int, /) -> bool: ...
+
+    def tell(self, phase: Phase, /) -> None: ...
 
 
 class Reader(Protocol):
@@ -29,3 +35,7 @@ class Reader(Protocol):
     def batch(self) -> int: ...
 
     def read(self, pages: Pages, /) -> None: ...
+
+
+class Switching(Reader, Protocol):
+    def use(self, device: str, /) -> None: ...

@@ -1,4 +1,5 @@
 import os
+import stat
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,7 @@ NOT_PDF = "is not a PDF"
 IS_OUTPUT = "is an OCR output itself"
 HAS_OUTPUT = "has an OCR output already ({})"
 UNLISTED = "has a folder that cannot be listed ({})"
+UNREACHABLE = "cannot be looked up ({})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +38,12 @@ type Walk = Callable[..., Iterator[tuple[str, list[str], list[str]]]]
 
 
 def has_output(source: Path) -> bool:
-    return os.access(output_of(source), os.F_OK)
+    try:
+        return stat.S_ISREG(output_of(source).stat().st_mode)
+    except OSError:
+        # A path the system cannot even look up (a name too long, say) holds no output; writing it fails with the
+        # reason. Python 3.12's Path.is_file raises on some of these where 3.14's returns False.
+        return False
 
 
 def _file(path: Path) -> Discovered:
@@ -60,10 +67,16 @@ def _folder(folder: Path, walk: Walk) -> Iterator[Discovered]:
 
 
 def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
-    if path.is_dir():
-        yield from _folder(path, walk)
-    elif not path.exists():
+    try:
+        mode = path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
         yield Problem(path, MISSING)
+        return
+    except OSError as error:
+        yield Problem(path, UNREACHABLE.format(error.strerror))
+        return
+    if stat.S_ISDIR(mode):
+        yield from _folder(path, walk)
     elif not is_pdf(path):
         yield Problem(path, NOT_PDF)
     else:

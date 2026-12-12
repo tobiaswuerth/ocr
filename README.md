@@ -1,5 +1,9 @@
 # ocr-layers
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/header.svg" alt="OCR: scanned PDFs, readable by AI agents" width="100%" />
+</p>
+
 **Local OCR that makes PDFs readable for AI agents.** ocr-layers reads scanned PDFs, whole books included, with a
 state-of-the-art vision-language OCR model running on your own GPU or CPU, and writes a copy with a clean,
 searchable text layer: tables as Markdown, formulas as LaTeX, figures described in words, everything in reading
@@ -13,7 +17,7 @@ RAG pipelines and Ctrl+F read its text.
 - **Keeps what is already good**: real text in born-digital PDFs is kept as it is; OCR only adds what is missing.
 - **Simple**: a command line tool and a small drag-and-drop dashboard. Each `X.pdf` gets an `X_OCR.pdf` next to it.
 
-![The ocr-layers dashboard](docs/dashboard.png)
+![The ocr-layers dashboard](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
 
 ## Install
 
@@ -28,7 +32,7 @@ With pip, install PyTorch for your GPU first ([pytorch.org](https://pytorch.org/
 `pip install ocr-layers`. Without a GPU, ocr-layers runs on the CPU, slowly: minutes per page.
 
 The dashboard uses your system's web view: WebView2 on Windows (built in), WebKit on macOS, and GTK or Qt on Linux
-(`pip install pywebview[qt]` if neither is installed).
+(`pip install 'pywebview[qt]'`, or `uv tool install ocr-layers --with 'pywebview[qt]'`, if neither is installed).
 
 ## Use
 
@@ -84,7 +88,7 @@ ocr-layers reads pages with an engine of its own on top of transformers:
 
 On an RTX 4090 that another job was using at the same time, a 48-page book of dense scans took 1 min 23 s (about 35
 pages a minute) against 13 min 50 s with transformers' own batched `generate`, with the same text. See
-[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#speed) for how this was measured.
+[docs/CONTRIBUTING.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/CONTRIBUTING.md#speed) for how this was measured.
 
 ## Limits
 
@@ -95,12 +99,12 @@ pages a minute) against 13 min 50 s with transformers' own batched `generate`, w
 
 ## Files
 
-| File                                                                                                                                     | Written by                              | Removed                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `X_OCR.pdf` next to `X.pdf`                                                                                                              | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                     |
-| `.X_OCR.*.partial` next to `X.pdf`                                                                                                       | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; only a power loss can leave one, which can be deleted |
-| The model, in the Hugging Face cache (`HF_HOME`)                                                                                         | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                      |
-| Compiled kernels, in PyTorch's inductor cache (`TORCHINDUCTOR_CACHE_DIR`; by default a `torchinductor_*` folder in the temporary folder) | a run that compiles                     | never by ocr-layers; deleting it only makes the next compile slower                                     |
+| File                                                                                                                                     | Written by                              | Removed                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `X_OCR.pdf` next to `X.pdf`                                                                                                              | ocr-layers, once all of `X.pdf` is read | never by ocr-layers                                                                                                                     |
+| `.X_OCR.*.partial` next to `X.pdf`                                                                                                       | ocr-layers, while it writes `X_OCR.pdf` | by ocr-layers as soon as the write ends or fails; a power loss, or closing the dashboard mid-write, can leave one, which can be deleted |
+| The model, in the Hugging Face cache (`HF_HOME`)                                                                                         | the first run                           | never by ocr-layers (`hf cache delete` removes it)                                                                                      |
+| Compiled kernels, in PyTorch's inductor cache (`TORCHINDUCTOR_CACHE_DIR`; by default a `torchinductor_*` folder in the temporary folder) | a run that compiles                     | never by ocr-layers; deleting it only makes the next compile slower                                                                     |
 
 ## Development
 
@@ -112,8 +116,8 @@ the built package and, on a machine with an NVIDIA GPU, the CUDA path:
 uv run --locked --only-group gate nox
 ```
 
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the sessions, the design and releasing.
+See [docs/CONTRIBUTING.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/CONTRIBUTING.md) for the sessions, the design and releasing.
 
 ## License
 
-[MIT](LICENSE). The model LightOnOCR-3-1B is Apache 2.0.
+[MIT](https://github.com/tobiaswuerth/ocr/blob/main/LICENSE). The model LightOnOCR-3-1B is Apache 2.0.

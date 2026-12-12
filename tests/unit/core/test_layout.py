@@ -85,7 +85,6 @@ def test_text_without_any_letters_has_no_lines() -> None:
 def test_lines_stay_within_the_box_at_natural_width_or_wider(rows: list[str], *, wrap: bool) -> None:
     for line in lines("\n".join(rows), BOX, wrap=wrap):
         assert line.stretch >= 100 * (1 - 1e-9)
-        assert isinstance(line, Line)
         assert line.y - DESCENT * line.size + 1e-9 >= 200
         assert line.y - DESCENT * line.size + line.size <= 260 + 1e-9
         assert width(line) <= 200 * (1 + 1e-9)

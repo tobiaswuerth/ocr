@@ -100,6 +100,7 @@ class Engine:
         return captured
 
     def switch(self, runner: Runner) -> None:
+        del self._advance  # with its CUDA graph and memory pool, before the next ones are captured
         self._advance = self._captured(runner)
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:
@@ -133,6 +134,6 @@ class Engine:
         texts = self._parts.processor.batch_decode([tokens for _, tokens in done], skip_special_tokens=True)
         return [(key, text) for (key, _), text in zip(done, texts, strict=True)]
 
-    def clear(self) -> None:
-        self._keys = [None] * self.count
+    def clear(self, keep: Callable[[int], bool] = lambda _: False) -> None:
+        self._keys = [key if key is not None and keep(key) else None for key in self._keys]
         self._slots.rest(self.free())
