@@ -1,4 +1,5 @@
 import os
+import stat
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,7 +37,12 @@ type Walk = Callable[..., Iterator[tuple[str, list[str], list[str]]]]
 
 
 def has_output(source: Path) -> bool:
-    return output_of(source).is_file()
+    try:
+        return stat.S_ISREG(output_of(source).stat().st_mode)
+    except OSError:
+        # A path the system cannot even look up (a name too long, say) holds no output; writing it fails with the
+        # reason. Python 3.12's Path.is_file raises on some of these where 3.14's returns False.
+        return False
 
 
 def _file(path: Path) -> Discovered:
