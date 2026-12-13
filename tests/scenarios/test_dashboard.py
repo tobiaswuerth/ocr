@@ -8,7 +8,7 @@ from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Devices, Settings
 from ocrlayer.inference.reader import MODEL
-from ocrlayer.interfaces.ui.app import ICON, PAGE, Gui, Process, main
+from ocrlayer.interfaces.ui.app import ICON, PAGE, Gui, Model, Process, main
 from tests.support.fakes import FakeReader
 from tests.support.pdfs import scanned
 from tests.support.ui import FakeSurface, dropping
@@ -19,6 +19,10 @@ ANSWER = "![text](100,100,500,120) Read from the dashboard."
 
 def two_devices() -> Devices:
     return Devices(("cuda", "cpu"))
+
+
+def parts(load: Callable[[Settings], Reader]) -> Callable[[], Model]:
+    return lambda: Model(MODEL, 200, load, two_devices())
 
 
 @dataclass(slots=True)
@@ -59,13 +63,31 @@ class FakeProcess:
         return Process(self.quit, self.kill_on_interrupt)
 
 
-def bound(surface: FakeSurface) -> bool:
+def pipeline_ended() -> bool:
     deadline = time.perf_counter() + PATIENCE_SECONDS
-    while not surface.scripts:
+    while any(each.name == "ocrlayer-pipeline" for each in threading.enumerate()):
         if time.perf_counter() > deadline:
             return False
         time.sleep(0.01)
     return True
+
+
+def bound(surface: FakeSurface) -> bool:
+    deadline = time.perf_counter() + PATIENCE_SECONDS
+    while "drop" not in surface.dom.document.handlers:
+        if time.perf_counter() > deadline:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def offered(surface: FakeSurface, text: str) -> bool:
+    deadline = time.perf_counter() + PATIENCE_SECONDS
+    while time.perf_counter() < deadline:
+        if any(text in script for script in surface.scripts):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def shown(surface: FakeSurface, text: str) -> bool:
@@ -89,8 +111,9 @@ def test_a_dropped_folder_is_read_and_shown_done(tmp_path: Path) -> None:
         seen.append(shown(surface, "has an OCR output already"))
 
     gui, process = FakeGui(act), FakeProcess()
-    assert main(gui.gui(), lambda _: FakeReader({40: ANSWER}), process.process(), two_devices) == 0
+    assert main(gui.gui(), process.process(), parts(lambda _: FakeReader({40: ANSWER}))) == 0
     assert (process.quits, process.hard_interrupts) == ([0], 1)
+    assert pipeline_ended()
     assert seen == [True, True, True]
     assert (tmp_path / "notes" / "week1_OCR.pdf").exists()
     assert gui.pages == [str(PAGE)]
@@ -120,7 +143,7 @@ def test_a_model_that_cannot_load_is_shown_and_the_next_drop_tries_again(tmp_pat
         surface.dom.document.fire("drop", dropping(tmp_path))
         seen.append(shown(surface, "→ d_OCR.pdf"))
 
-    assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
+    assert main(FakeGui(act).gui(), FakeProcess().process(), parts(load)) == 0
     assert seen == [True, True, True]
     assert len(loads) == 2
 
@@ -155,7 +178,7 @@ def test_a_cancelled_run_stops_reading_and_leaves_its_files_as_they_were(tmp_pat
         seen.append(shown(surface, ">cancelled<"))
         seen.append('data-cancel="1"' not in surface.scripts[-1])
 
-    assert main(FakeGui(act).gui(), lambda _: HoldingReader(), FakeProcess().process(), two_devices) == 0
+    assert main(FakeGui(act).gui(), FakeProcess().process(), parts(lambda _: HoldingReader())) == 0
     assert seen == [True, True, True]
     assert sorted(each.name for each in (tmp_path / "slow").iterdir()) == ["a.pdf"]
 
@@ -171,13 +194,13 @@ def test_the_chosen_device_is_where_the_model_loads(tmp_path: Path) -> None:
     seen: list[bool] = []
 
     def act(surface: FakeSurface) -> None:
-        seen.append('<option value="cuda" selected>' in surface.scripts[0])
+        seen.append(offered(surface, '<option value="cuda" selected>'))
         surface.dom.elements["#device"].fire("change", {"target": {"value": "cpu"}})
         surface.dom.document.fire("drop", dropping(source))
         seen.append(shown(surface, "→ a_OCR.pdf"))
         seen.append("on cpu" in surface.scripts[-1])
 
-    assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
+    assert main(FakeGui(act).gui(), FakeProcess().process(), parts(load)) == 0
     assert seen == [True, True, True]
     assert loads == [Settings(device="cpu")]
 
@@ -198,7 +221,7 @@ def test_a_run_cancelled_while_the_model_loads_ends_at_once(tmp_path: Path) -> N
         seen.append(shown(surface, ">cancelled<"))
         release.set()
 
-    assert main(FakeGui(act).gui(), load, FakeProcess().process(), two_devices) == 0
+    assert main(FakeGui(act).gui(), FakeProcess().process(), parts(load)) == 0
     assert seen == [True, True]
     assert sorted(each.name for each in (tmp_path / "early").iterdir()) == ["a.pdf"]
 
@@ -231,5 +254,38 @@ def test_an_unexpected_error_in_the_pipeline_is_shown(tmp_path: Path) -> None:
         surface.dom.document.fire("drop", dropping(source))
         seen.append(shown(surface, "Error: the batch size broke"))
 
-    assert main(FakeGui(act).gui(), lambda _: BrokenBatch(), FakeProcess().process(), two_devices) == 0
+    assert main(FakeGui(act).gui(), FakeProcess().process(), parts(lambda _: BrokenBatch())) == 0
+    assert seen == [True]
+
+
+def test_the_window_takes_files_while_the_model_s_libraries_still_load(tmp_path: Path) -> None:
+    source = scanned(tmp_path / "a.pdf", 40)
+    imported = threading.Event()
+    seen: list[bool] = []
+
+    def model() -> Model:
+        _ = imported.wait(PATIENCE_SECONDS)
+        return Model(MODEL, 200, lambda _: FakeReader({40: ANSWER}), two_devices())
+
+    def act(surface: FakeSurface) -> None:
+        seen.append(surface.scripts == [])
+        surface.dom.document.fire("drop", dropping(source))
+        imported.set()
+        seen.append(shown(surface, "→ a_OCR.pdf"))
+
+    assert main(FakeGui(act).gui(), FakeProcess().process(), model) == 0
+    assert seen == [True, True]
+
+
+def test_libraries_that_cannot_be_imported_are_named_in_the_window() -> None:
+    seen: list[bool] = []
+
+    def model() -> Model:
+        message = "No module named 'torch'"
+        raise ImportError(message)
+
+    def act(surface: FakeSurface) -> None:
+        seen.append(shown(surface, "Error: No module named 'torch' (reinstall ocr-layers)"))
+
+    assert main(FakeGui(act).gui(), FakeProcess().process(), model) == 0
     assert seen == [True]

@@ -212,6 +212,14 @@ forbidden_modules = ["webview"]
 allow_indirect_imports = true
 ignore_imports = ["ocrlayer.interfaces.ui.window -> webview", "ocrlayer.interfaces.ui.app -> webview"]
 
+# The window opens before the model's libraries are imported, which takes seconds: the dashboard's module reaches them
+# only by name (MODEL_PARTS), never by an import.
+[[tool.importlinter.contracts]]
+name = "The dashboard opens its window without the model's libraries"
+type = "forbidden"
+source_modules = ["ocrlayer.interfaces.ui.app"]
+forbidden_modules = ["ocrlayer.inference", "torch", "transformers"]
+
 [[tool.importlinter.contracts]]
 name = "No import cycles between sibling modules"
 type = "acyclic_siblings"

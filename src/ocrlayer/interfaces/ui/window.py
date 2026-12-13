@@ -123,11 +123,9 @@ def dropped(event: Mapping[str, object]) -> list[Path]:
 class Dashboard:
     __slots__ = ("_board", "_commands", "_devices", "_hover", "_shown", "_stopped", "_surface")
 
-    def __init__(
-        self, surface: Surface, board: Board, commands: Commands, stopped: threading.Event, devices: Devices
-    ) -> None:
+    def __init__(self, surface: Surface, board: Board, commands: Commands, stopped: threading.Event) -> None:
         self._surface, self._board, self._commands, self._stopped = surface, board, commands, stopped
-        self._devices, self._hover = devices, Hover(surface)
+        self._devices, self._hover = Devices(()), Hover(surface)
         self._shown = -1
 
     def _on(self, selector: str, event: str, callback: Handler) -> None:
@@ -169,7 +167,10 @@ class Dashboard:
         # Pressing acts at once: a redraw between press and release would swallow the click.
         self._on("#runs", "pointerdown", self._click)
         self._on("#device", "change", self._choose)
-        offered = (devices_html(self._devices.usable), self._devices.hint)
+
+    def offer(self, devices: Devices) -> None:
+        self._devices = devices
+        offered = (devices_html(devices.usable), devices.hint)
         _ = self._surface.evaluate_js(DEVICES.format(*map(json.dumps, offered)))
 
     def refresh(self) -> None:
@@ -181,7 +182,6 @@ class Dashboard:
         _ = self._surface.evaluate_js(SCRIPT.format(*map(json.dumps, shown)))
 
     def run(self) -> None:
-        self.bind()
         while not self._stopped.is_set():
             self.refresh()
             _ = self._stopped.wait(REFRESH_SECONDS)

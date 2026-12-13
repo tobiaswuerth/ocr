@@ -7,15 +7,16 @@
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="runs.css" />
   </head>
-  <body data-state="idle">
+  <body data-state="starting">
     <header class="top">
       <h1><img class="logo" src="icon.png" alt="" />OCR</h1>
       <div class="side">
-        <span id="status" class="status" aria-live="polite">Ready</span>
+        <span id="status" class="status" aria-live="polite">Starting…</span>
         <select
           id="device"
           aria-label="Where the model runs"
           title="Where the model runs; locked while files are read"
+          disabled
         ></select>
       </div>
     </header>
@@ -37,7 +38,7 @@
         </div>
       </section>
       <div id="runs" class="runs">
-        <p class="empty">Nothing read yet. Drop a PDF or a folder above.</p>
+        <p class="empty">Starting: the OCR model's libraries take a few seconds to load, longer the first time.</p>
       </div>
     </main>
   </body>
