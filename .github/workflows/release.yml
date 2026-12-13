@@ -46,7 +46,16 @@ jobs:
           git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
           case $status in
             0) echo "v$version is released already: nothing to publish."; echo "new=false" >> "$GITHUB_OUTPUT" ;;
-            2) echo "v$version is new."; echo "new=true" >> "$GITHUB_OUTPUT" ;;
+            2)
+              # A version PyPI has without a tag was published by a run whose tagging failed: re-running that run
+              # tags the commit it published, where a release from this commit would attach other files.
+              pypi=$(curl --silent --max-time 30 --output /dev/null --write-out '%{http_code}' "https://pypi.org/pypi/ocr-layers/$version/json")
+              case $pypi in
+                404) echo "v$version is new."; echo "new=true" >> "$GITHUB_OUTPUT" ;;
+                200) echo "::error::v$version is on PyPI without a tag: re-run the release run that published it"; exit 1 ;;
+                *) echo "::error::PyPI answered $pypi: whether v$version is published is unknown"; exit 1 ;;
+              esac
+              ;;
             *) echo "::error::git ls-remote failed ($status): whether v$version is released is unknown"; exit "$status" ;;
           esac
       - name: Does the changelog say what this version changes?
