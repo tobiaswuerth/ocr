@@ -127,6 +127,8 @@ uv run --locked --only-group gate nox
 
 See [docs/CONTRIBUTING.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/CONTRIBUTING.md) for the sessions, the design and releasing.
 
+Report vulnerabilities privately, as [docs/SECURITY.md](https://github.com/tobiaswuerth/ocr/blob/main/docs/SECURITY.md) describes.
+
 ## License
 
 [MIT](https://github.com/tobiaswuerth/ocr/blob/main/LICENSE). The model LightOnOCR-3-1B is Apache 2.0.

@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local notes, benchmark inputs and results: never committed
 reports/
+
+# Worktrees of agent sessions
+.claude/worktrees/
