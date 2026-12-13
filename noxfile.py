@@ -90,6 +90,7 @@ def package(session: nox.Session) -> None:
     work = Path(session.create_tmp())
     dist, clean, sample = work / "dist", work / "clean", work / "sample"
     _ = session.run("uv", "build", "--clear", f"--out-dir={dist}", external=True)
+    _ = session.run("python", "-m", "tools", "release", "notes", silent=True)
     _ = session.run("python", "-m", "tools", "release", "files", str(dist))
     _ = session.run("python", "-m", "tools", "package", str(dist))
     _ = session.run(

@@ -12,7 +12,7 @@ SECTION = re.compile(r"^(## \[.*)$", re.MULTILINE)
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 LINKS = re.compile(r"^\[[^\]\n]+\]: .*\n?", re.MULTILINE)
 PRE_RELEASE = re.compile(r"[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+(?:\.dev[0-9]+)?|\.dev[0-9]+)")
-USAGE = "usage: python -m tools release (notes VERSION | prerelease VERSION | files FOLDER)"
+USAGE = "usage: python -m tools release (notes [VERSION] | prerelease VERSION | files FOLDER)"
 REMEDY = "A release publishes the sources and one pure Python wheel, both built by `uv build` from the tested commit."
 
 
@@ -57,6 +57,8 @@ def unpublishable(files: list[str], version: str) -> list[str]:
 
 def main(argv: list[str], changelog: Path = CHANGELOG) -> int:
     match argv:
+        case ["notes"]:
+            return main(["notes", project_version(read("pyproject.toml"))], changelog)
         case ["notes", version]:
             try:
                 _ = sys.stdout.write(notes(changelog.read_text(encoding="utf-8"), version))
