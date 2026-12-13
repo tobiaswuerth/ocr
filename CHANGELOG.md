@@ -5,6 +5,36 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
+### Added
+
+- The dashboard opens at once and says it is starting while the model's libraries load, which took half a minute
+  before its window showed ([#8](https://github.com/tobiaswuerth/ocr/issues/8)).
+- A file shows how many of its pages are being read, its bar moves until the first is done, and a file whose pages
+  wait for the reader says "waiting" ([#9](https://github.com/tobiaswuerth/ocr/issues/9)).
+- A run of several files folds to one line ([#11](https://github.com/tobiaswuerth/ocr/issues/11)).
+- A finished run is removed with its ×, and Remove done and Remove all clean the list up; Remove all cancels the runs
+  still going ([#12](https://github.com/tobiaswuerth/ocr/issues/12)).
+- The dashboard frees the GPU after 30 seconds without work, and loads the model again for the next file
+  ([#13](https://github.com/tobiaswuerth/ocr/issues/13)).
+
+### Changed
+
+- The model leaves a sixth of the GPU's memory to the display and other programs, so `--batch` defaults to fewer
+  pages ([#9](https://github.com/tobiaswuerth/ocr/issues/9)).
+- Cancel is red: outlined, and filled while the pointer is on it ([#10](https://github.com/tobiaswuerth/ocr/issues/10)).
+
+### Fixed
+
+- Reading no longer fills the GPU's memory so far that Windows moves it out to the RAM, which slowed reading as much
+  as 25-fold and showed "reading" for a minute before the first page was done
+  ([#9](https://github.com/tobiaswuerth/ocr/issues/9)).
+- The pace of a run counts from when it began reading, where pages read side by side, which end together, showed
+  thousands of pages a minute.
+- Switching the dashboard to another device hands the old model's GPU memory back at once.
+- The reason a damaged PDF cannot be opened no longer repeats the file's path.
+
 ## [0.2.0] - 2026-12-13
 
 ### Changed
@@ -54,7 +84,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   would save more time than compiling costs (Triton comes with `triton-windows` on Windows).
 - Type information for the `ocrlayer` package (`py.typed`).
 
-[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/tobiaswuerth/ocr/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/tobiaswuerth/ocr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/tobiaswuerth/ocr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tobiaswuerth/ocr/releases/tag/v0.1.0
