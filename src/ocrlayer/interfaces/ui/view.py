@@ -15,6 +15,15 @@ LOOKING = "looking for PDFs…"
 WAITING, BUSY = "waiting", "busy"
 # A file opened, whose pages wait for the reader while it reads others.
 AWAITED = "waiting"
+NONE_FOLDED: frozenset[int] = frozenset()
+TOOLS = (
+    '<div class="tools"><button class="clear" type="button" data-clear="done"{}>Remove done</button>'
+    '<button class="clear" type="button" data-clear="all" title="Cancel the runs still going and remove every run">'
+    "Remove all</button></div>"
+)
+FOLD = '<button class="toggle" type="button" data-collapse="{}" aria-expanded="true" title="Hide the files">▾</button>'
+UNFOLD = '<button class="toggle" type="button" data-expand="{}" aria-expanded="false" title="Show the files">▸</button>'
+REMOVE = '<button class="remove" type="button" data-remove="{}" title="Remove from the list">&times;</button>'
 NO_PDFS = "no PDFs found"
 WORKING = frozenset({Status.READING, Status.WRITING})
 DEVICE_NAMES = MappingProxyType({"cuda": "GPU (CUDA)", "mps": "GPU (Apple)", "cpu": "CPU"})
@@ -135,7 +144,9 @@ def _counts(run: RunRow) -> str:
 
 
 def _cancel(run: RunRow) -> str:
-    return "" if run.finished else f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
+    if run.finished:
+        return REMOVE.format(run.number)
+    return f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
 
 
 def _bar_of(run: RunRow, phase: str) -> str:
@@ -153,27 +164,31 @@ def _single(run: RunRow, row: FileRow, phase: str) -> str:
     )
 
 
-def _many(run: RunRow, phase: str) -> str:
+def _many(run: RunRow, phase: str, folded: frozenset[int]) -> str:
     rows = list(run.files.values())
     shown = "".join(_file(row, phase) for row in rows[:MOST_ROWS])
     hidden = f'<li class="more">and {len(rows) - MOST_ROWS} more files</li>' if len(rows) > MOST_ROWS else ""
-    listed = f"<ul>{shown}{hidden}</ul>" if rows else ""
+    fold = (UNFOLD if run.number in folded else FOLD).format(run.number) if rows else ""
+    listed = f"<ul>{shown}{hidden}</ul>" if rows and run.number not in folded else ""
     state = "finished" if run.finished else "active"
     return (
-        f'<section class="run {state}"><header><h2>{escape(_title(run))}</h2>'
+        f'<section class="run {state}"><header>{fold}<h2>{escape(_title(run))}</h2>'
         f'<span class="count">{_counts(run)}</span>{_cancel(run)}</header>{_bar_of(run, phase)}{listed}</section>'
     )
 
 
-def _run(run: RunRow, phase: str) -> str:
+def _run(run: RunRow, phase: str, folded: frozenset[int]) -> str:
     rows = list(run.files.values())
     if len(rows) == 1 and run.paths == (rows[0].path,):
         return _single(run, rows[0], phase)
-    return _many(run, phase)
+    return _many(run, phase, folded)
 
 
-def runs_html(snapshot: Snapshot) -> str:
-    return "".join(_run(run, snapshot.phase) for run in snapshot.runs) or EMPTY
+def runs_html(snapshot: Snapshot, folded: frozenset[int] = NONE_FOLDED) -> str:
+    if not snapshot.runs:
+        return EMPTY
+    tools = TOOLS.format("" if any(run.finished for run in snapshot.runs) else " disabled")
+    return tools + "".join(_run(run, snapshot.phase, folded) for run in snapshot.runs)
 
 
 def busy(snapshot: Snapshot) -> bool:

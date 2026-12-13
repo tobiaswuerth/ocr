@@ -20,7 +20,7 @@ from ocrlayer.app.events import (
     Written,
 )
 from ocrlayer.interfaces.ui.board import Board
-from ocrlayer.interfaces.ui.view import LOOKING, MOST_ROWS, NO_PDFS, devices_html, left, runs_html
+from ocrlayer.interfaces.ui.view import LOOKING, MOST_ROWS, NO_PDFS, NONE_FOLDED, devices_html, left, runs_html
 from tests.support.ui import board_after
 
 SHELF = Path("/shelf")
@@ -29,11 +29,22 @@ OPENED = (Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 10, 8))
 SHELVED = (Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 10, 8))
 READ_TWO = (Loading("m"), Loaded("m", "cuda", 4, 1.0), PageRead(1, BOOK, 2))
 CANCEL = '<button class="cancel" type="button" data-cancel="1">Cancel</button>'
+REMOVE = '<button class="remove" type="button" data-remove="1" title="Remove from the list">&times;</button>'
+TOOLS_END = "Remove all</button></div>"
 
 
-def html(*events: Event, times: tuple[float, ...] = ()) -> str:
+def html(*events: Event, times: tuple[float, ...] = (), folded: frozenset[int] = NONE_FOLDED) -> str:
     ticks = itertools.chain(times, itertools.repeat(times[-1] if times else 0.0))
-    return runs_html(board_after(*events, clock=lambda: next(ticks)).snapshot())
+    shown = runs_html(board_after(*events, clock=lambda: next(ticks)).snapshot(), folded)
+    return shown.split(TOOLS_END, 1)[1] if TOOLS_END in shown else shown
+
+
+def toggle(run: int, *, open_: bool = True) -> str:
+    action, shown, title, sign = ("collapse", "true", "Hide", "▾") if open_ else ("expand", "false", "Show", "▸")
+    return (
+        f'<button class="toggle" type="button" data-{action}="{run}" aria-expanded="{shown}"'
+        f' title="{title} the files">{sign}</button>'
+    )
 
 
 def pill(status: str, said: str = "") -> str:
@@ -77,7 +88,7 @@ def test_a_file_waiting_for_the_model_says_so_over_a_striped_bar() -> None:
 
 def test_a_finished_run_of_one_file_names_its_output_without_bar_or_cancel() -> None:
     shown = html(Submitted(1, (BOOK,)), Found(1, BOOK), Written(1, BOOK, SHELF / "book_OCR.pdf", 1.0), Finished(1))
-    assert shown == single("done", "→ book_OCR.pdf", f"{pill('done')}</header>", state="finished")
+    assert shown == single("done", "→ book_OCR.pdf", f"{pill('done')}{REMOVE}</header>", state="finished")
 
 
 def test_in_a_run_of_many_files_each_is_one_line_and_the_one_read_fills_its_line() -> None:
@@ -124,26 +135,30 @@ def test_each_ended_or_waiting_state_has_its_own_words() -> None:
 
 def test_an_active_run_of_many_files_counts_its_files_and_pages_and_offers_cancel() -> None:
     counted = '<span class="count">0/2 files · 0/8 pages</span>'
-    assert html(*SHELVED).startswith(f'<section class="run active"><header><h2>shelf</h2>{counted}{CANCEL}</header>')
+    assert html(*SHELVED).startswith(
+        f'<section class="run active"><header>{toggle(1)}<h2>shelf</h2>{counted}{CANCEL}</header>'
+    )
 
 
 def test_a_finished_run_of_many_files_shows_no_bar_and_no_cancel() -> None:
     written = (Written(1, path, path.with_stem(f"{path.stem}_OCR"), 1.0) for path in (BOOK, NOTES))
     shown = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), *written, Finished(1))
+    counted = '<span class="count">2/2 files</span>'
     assert shown.startswith(
-        '<section class="run finished"><header><h2>shelf</h2><span class="count">2/2 files</span></header><ul>'
+        f'<section class="run finished"><header>{toggle(1)}<h2>shelf</h2>{counted}{REMOVE}</header><ul>'
     )
 
 
 def test_a_run_says_while_it_looks_for_pdfs_and_when_it_found_none() -> None:
     looking, none = html(Submitted(1, (SHELF,))), html(Submitted(1, (SHELF,)), Finished(1))
     assert looking.endswith(f'<span class="count">{LOOKING}</span>{CANCEL}</header></section>')
-    assert none.endswith(f'<span class="count">{NO_PDFS}</span></header></section>')
+    assert none.endswith(f'<span class="count">{NO_PDFS}</span>{REMOVE}</header></section>')
+    assert 'class="toggle"' not in looking + none
 
 
 def test_a_folder_of_one_pdf_still_names_the_folder_and_its_file() -> None:
     shown = html(Submitted(1, (SHELF,)), Found(1, BOOK))
-    assert shown.startswith('<section class="run active"><header><h2>shelf</h2>')
+    assert shown.startswith(f'<section class="run active"><header>{toggle(1)}<h2>shelf</h2>')
     assert row(BOOK, "queued", "") in shown
 
 
@@ -221,6 +236,24 @@ def test_a_file_of_many_with_pages_being_read_shows_them() -> None:
         row(BOOK, "reading", "0/8 pages read · 3 being read · 2 with text already", inner=bar("0.0", "busy")) in shown
     )
     assert f"</header>{bar('0.0', 'busy')}<ul>" in shown
+
+
+def test_a_folded_group_shows_its_line_alone() -> None:
+    shown = html(*SHELVED, folded=frozenset({1}))
+    assert toggle(1, open_=False) in shown
+    assert "<ul>" not in shown
+    assert f"</header>{bar('0.0')}</section>" in shown
+
+
+def test_above_the_runs_they_can_be_removed_the_finished_ones_once_there_are_some() -> None:
+    going = runs_html(board_after(*OPENED).snapshot())
+    ended = runs_html(board_after(*OPENED, Submitted(2, (NOTES,)), Finished(2)).snapshot())
+    done = '<button class="clear" type="button" data-clear="done" disabled>Remove done</button>'
+    every = '<button class="clear" type="button" data-clear="all" title="{}">'.format(
+        "Cancel the runs still going and remove every run"
+    )
+    assert going.startswith(f'<div class="tools">{done}{every}{TOOLS_END}<section')
+    assert '<button class="clear" type="button" data-clear="done">Remove done</button>' in ended
 
 
 def test_a_file_whose_pages_wait_for_the_reader_says_so_until_one_is_taken() -> None:

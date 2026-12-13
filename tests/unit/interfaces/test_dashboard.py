@@ -272,3 +272,64 @@ def test_the_model_s_parts_are_imported_by_name_behind_the_window() -> None:
     parts = imported()
     assert (parts.name, parts.longest, parts.load) == (MODEL, LONGEST, loaded)
     assert parts.devices.usable[-1] == "cpu"
+
+
+def clicked(attributes: dict[str, str]) -> dict[str, object]:
+    return {"target": {"attributes": attributes}}
+
+
+def test_a_group_folds_and_unfolds_at_a_click() -> None:
+    surface, board, inbox = FakeSurface(), board_after(Submitted(1, (SHELF,)), Found(1, BOOK)), Inbox()
+    shown = Dashboard(surface, board, inbox, threading.Event())
+    shown.bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-collapse": "1"}))
+    runs.fire("click", clicked({"data-collapse": "1"}))
+    shown.refresh()
+    folded, drawn = surface.scripts[-1], len(surface.scripts)
+    shown.refresh()
+    assert len(surface.scripts) == drawn
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    assert ('class="file ' in folded, 'class="file ' in surface.scripts[-1]) == (False, True)
+
+
+def test_removing_a_run_still_going_cancels_it_and_clearing_takes_the_rest() -> None:
+    events = (Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Finished(2), Submitted(3, (BOOK,)))
+    surface, board, inbox = FakeSurface(), board_after(*events), Inbox()
+    Dashboard(surface, board, inbox, threading.Event()).bind()
+    runs = surface.dom.elements["#runs"]
+    odd_ones = ({"data-clear": "some"}, {"data-remove": "all"}, {"data-cancel": "x"}, {"data-remove": "-1"})
+    for odd in (*odd_ones, {"data-remove": "9" * 5000}, {"data-remove": "\u0663"}, {"data-cancel": "\uff11"}):
+        runs.fire("click", clicked(odd))
+    assert [run.number for run in board.snapshot().runs] == [3, 2, 1]
+    runs.fire("click", clicked({"data-remove": "1"}))
+    runs.fire("click", clicked({"data-clear": "done"}))
+    assert [run.number for run in board.snapshot().runs] == [3]
+    runs.fire("click", clicked({"data-clear": "all"}))
+    assert board.snapshot().runs == ()
+    assert [inbox.take(0) for _ in range(3)] == [Cancel(1), Cancel(3), None]
+
+
+def test_a_press_acts_and_the_click_ending_it_acts_not_again_on_the_button_drawn_since() -> None:
+    surface, board = FakeSurface(), board_after(Submitted(1, (SHELF,)), Found(1, BOOK))
+    shown = Dashboard(surface, board, Inbox(), threading.Event())
+    shown.bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-collapse": "1"}))
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    folded = surface.scripts[-1]
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    assert ('class="file ' in folded, 'class="file ' in surface.scripts[-1]) == (False, True)
+
+
+def test_a_press_released_elsewhere_lets_the_next_click_on_another_button_act() -> None:
+    events = (Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Found(2, BOOK))
+    surface, inbox = FakeSurface(), Inbox()
+    Dashboard(surface, board_after(*events), inbox, threading.Event()).bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-cancel": "1"}))
+    runs.fire("click", clicked({"data-cancel": "2"}))
+    assert [inbox.take(0) for _ in range(3)] == [Cancel(1), Cancel(2), None]

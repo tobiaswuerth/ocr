@@ -135,3 +135,24 @@ def test_a_compile_that_failed_is_noted_and_the_files_read_on() -> None:
     snapshot = board.snapshot()
     assert snapshot.status == f"m on cuda · {UNCOMPILED}"
     assert snapshot.phase == Phase.READING
+
+
+def test_removed_runs_leave_the_board_their_later_events_ignored_and_those_still_going_are_named() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Finished(2))
+    version = board.version
+    assert board.remove(lambda _: True) == [1]
+    assert board.version > version
+    for event in (Found(1, BOOK), Cancelled(1, BOOK), Finished(1)):
+        board(event)
+    assert board.snapshot().runs == ()
+
+
+def test_removing_the_finished_runs_keeps_those_still_going() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Submitted(2, (BOOK,)), Finished(2))
+    assert board.remove(lambda run: run.finished) == []
+    assert [run.number for run in board.snapshot().runs] == [1]
+
+
+def test_events_of_a_run_the_board_never_held_are_ignored() -> None:
+    board = board_after(Found(9, BOOK), PageRead(9, BOOK, 1), Finished(9))
+    assert board.snapshot().runs == ()

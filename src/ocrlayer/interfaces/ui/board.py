@@ -110,7 +110,9 @@ class Board:
             self._version += 1
 
     def _filed(self, event: FileEvent) -> None:
-        run = self._runs[event.run]
+        run = self._runs.get(event.run)
+        if run is None:
+            return
         row = run.row(event.source)
         match event:
             case Found():
@@ -138,11 +140,13 @@ class Board:
         match event:
             case Submitted(run=run, paths=paths):
                 self._runs[run] = RunRow(run, paths)
-            case Finished(run=run):
+            case Finished(run=run) if run in self._runs:
                 self._runs[run].finished = True
                 ended = [number for number, each in self._runs.items() if each.finished]
                 for number in ended[:-MOST_RUNS]:
                     del self._runs[number]
+            case Finished():
+                pass
             case Loading(model=model):
                 self._status, self._phase = f"Loading {model}…", LOADING_MODEL
             case Loaded(model=model, device=device):
@@ -164,6 +168,16 @@ class Board:
         with self._lock:
             self._apply(event)
             self._version += 1
+
+    def remove(self, chosen: Callable[[RunRow], bool]) -> list[int]:
+        """Takes the chosen runs off the board, and names those still going for the caller to cancel."""
+        with self._lock:
+            gone = [number for number, run in self._runs.items() if chosen(run)]
+            going = [number for number in gone if not self._runs[number].finished]
+            for number in gone:
+                del self._runs[number]
+            self._version += 1
+        return going
 
     @property
     def version(self) -> int:
