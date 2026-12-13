@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from ocrlayer.core.loops import LOOP_LENGTH
 from ocrlayer.inference.engine import EAGER, Ends, complete, kept
@@ -67,3 +68,13 @@ def test_switching_how_steps_run_mid_read_changes_no_text(tiny: Path) -> None:
         found.update(engine.advance())
     assert found == {at: recomputed(tiny, page) for at, page in enumerate(PAGES)}
     assert counted.wrapped == ["step", "steps"]
+
+
+@pytest.mark.parametrize("size", [(56, 14), (14, 56), (1, 1)])
+def test_a_page_thinner_than_two_patches_is_read(tiny: Path, size: tuple[int, int]) -> None:
+    engine = layout(tiny, None).engine(1, EAGER)
+    engine.start(0, 0, Image.new("RGB", size, "white"))
+    found: dict[int, str] = {}
+    while engine.active:
+        found.update(engine.advance())
+    assert list(found) == [0]

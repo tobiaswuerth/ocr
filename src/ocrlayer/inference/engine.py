@@ -12,6 +12,9 @@ from ocrlayer.inference.slots import Slots
 type Step = Callable[[], torch.Tensor]
 type Steps = Callable[[], None]
 
+SMALLEST_SIDE = 28
+PAPER = "white"
+
 
 @dataclass(frozen=True, slots=True)
 class Ends:
@@ -52,6 +55,16 @@ def chosen(parts: Parts, slots: Slots, embeds: torch.Tensor, positions: torch.Te
         slots=slots,
     )
     return parts.net.lm_head(made.last_hidden_state[:, -1]).argmax(-1)
+
+
+def _padded(image: Image.Image) -> Image.Image:
+    # The model merges patches of 14 pixels two by two: a page needs two patches each way.
+    width, height = image.size
+    if min(width, height) >= SMALLEST_SIDE:
+        return image
+    canvas = Image.new(image.mode, (max(width, SMALLEST_SIDE), max(height, SMALLEST_SIDE)), PAPER)
+    canvas.paste(image)
+    return canvas
 
 
 @final
@@ -104,7 +117,7 @@ class Engine:
         self._advance = self._captured(runner)
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:
-        inputs = prompted(self._parts.processor, image)
+        inputs = prompted(self._parts.processor, _padded(image))
         with torch.inference_mode():
             embeds = embedded(self._parts, inputs)
             size = embeds.shape[1]
