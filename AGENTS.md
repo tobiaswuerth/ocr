@@ -14,7 +14,8 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
 - The real model never runs in the gate: `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, and
   `tests/support/fakes.py` reads pages by their background shade.
 - Tests run in a home of their own; `tests/support/stores.py` fails a test that opens a PDF outside the temporary
-  folders or lists a folder of the real home.
+  folders or lists a folder of the real home. Before a release, `scripts/smoke.py` runs every command with the real
+  model (docs/CONTRIBUTING.md, Releasing).
 - Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`, and the icon
   (`interfaces/ui/static/icon.png`, `icon.ico`) and `docs/header.svg` by `python -m tools art --write`; never edit them.
 - Ruff rule COM812 is off: it conflicts with the formatter.

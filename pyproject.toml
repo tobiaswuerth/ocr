@@ -186,6 +186,7 @@ type = "forbidden"
 source_modules = ["ocrlayer"]
 forbidden_modules = ["pypdfium2"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.pdf.pages -> pypdfium2"]
 
 [[tool.importlinter.contracts]]
 name = "pikepdf is used by the PDF writer alone"
