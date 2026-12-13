@@ -1,0 +1,16 @@
+.cancel {
+  padding: 1px 8px;
+  border-color: var(--bad);
+  background: transparent;
+  color: var(--bad);
+  font-size: 12px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.cancel:hover {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--card);
+}
