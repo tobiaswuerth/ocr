@@ -71,8 +71,10 @@ would have cost 5 s more than it saved; for a book of a few hundred pages it sav
 ## Releasing
 
 1. Once, on PyPI: add a trusted publisher for this repository, workflow `release.yml`, environment `pypi`.
-2. Raise `version` in `pyproject.toml` and move the changelog's entries under a heading of exactly
+2. Run the property tests once more on fresh examples: `uv run pytest --hypothesis-profile=fresh`. The gate draws the
+   same examples on every run; a failure here prints the blob that reproduces it, for a test of its own.
+3. Raise `version` in `pyproject.toml` and move the changelog's entries under a heading of exactly
    `## [X.Y.Z] - YYYY-MM-DD`: the release takes its notes from that section and refuses a version without one.
-3. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
+4. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
    publishes them to PyPI and makes a tagged GitHub release with the changelog's section as its notes.
    With a required reviewer on the `pypi` environment (Settings → Environments), the upload waits for their approval.
