@@ -28,6 +28,7 @@ type RunEvent = Submitted | Finished | Loading | Loaded | Phased
 FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed, Cancelled)
 READY = "Ready"
 COMPILING = "Compiling the model for speed, under a minute…"
+UNCOMPILED = "compiling failed, reading at the usual speed"
 LOADING_MODEL = "loading model"
 MOST_RUNS = 30
 
@@ -137,6 +138,8 @@ class Board:
             case Loaded(model=model, device=device):
                 self._status = self._ready = f"{model} on {device}"
                 self._phase = Phase.READING
+            case Phased(phase=Phase.UNCOMPILED):
+                self._phase, self._status = Phase.READING, f"{self._ready} · {UNCOMPILED}"
             case _:
                 self._phase = event.phase
                 self._status = COMPILING if event.phase is Phase.COMPILING else self._ready

@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 
 from ocrlayer.core.loops import LOOP_LENGTH
-from ocrlayer.inference.engine import EAGER, Ends, complete, kept
+from ocrlayer.inference.engine import EAGER, Ends, Runner, Steps, as_is, complete, kept
 from ocrlayer.inference.slots import Kernel
 from tests.support.engines import PAGES, layout, read_together, recomputed
 from tests.support.fakes import Counted, ListPages
@@ -68,6 +68,24 @@ def test_switching_how_steps_run_mid_read_changes_no_text(tiny: Path) -> None:
         found.update(engine.advance())
     assert found == {at: recomputed(tiny, page) for at, page in enumerate(PAGES)}
     assert counted.wrapped == ["step", "steps"]
+
+
+def test_a_switch_that_fails_mid_capture_keeps_the_steps_and_the_slots_it_had(tiny: Path) -> None:
+    engine = layout(tiny, None).engine(2, EAGER)
+    for slot, page in enumerate(PAGES):
+        engine.start(slot, slot, page)
+    found = dict(engine.advance())
+
+    def broken(run: Steps) -> Steps:
+        run()
+        message = "no C compiler"
+        raise RuntimeError(message)
+
+    with pytest.raises(RuntimeError, match="no C compiler"):
+        engine.switch(Runner(as_is, broken))
+    while engine.active:
+        found.update(engine.advance())
+    assert found == {at: recomputed(tiny, page) for at, page in enumerate(PAGES)}
 
 
 @pytest.mark.parametrize("size", [(56, 14), (14, 56), (1, 1)])

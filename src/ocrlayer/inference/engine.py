@@ -69,7 +69,7 @@ def _padded(image: Image.Image) -> Image.Image:
 
 @final
 class Engine:
-    __slots__ = ("_advance", "_ends", "_history", "_keys", "_made", "_parts", "_slots", "_tokens")
+    __slots__ = ("_advance", "_ends", "_history", "_keys", "_made", "_parts", "_runner", "_slots", "_tokens")
 
     def __init__(self, parts: Parts, slots: Slots, ends: Ends, runner: Runner) -> None:
         self._parts, self._slots, self._ends = parts, slots, ends
@@ -79,6 +79,7 @@ class Engine:
         self._keys: list[int | None] = [None] * count
         self._made: list[list[int]] = [[] for _ in range(count)]
         self._advance: Steps = self._captured(runner)
+        self._runner = runner
 
     @property
     def count(self) -> int:
@@ -106,15 +107,21 @@ class Engine:
                 self._history[:, column] = step()
 
         where, tokens = self._slots.where.clone(), self._tokens.clone()
-        with torch.inference_mode():
-            captured = runner.steps(steps)
-        _ = self._slots.where.copy_(where)
-        _ = self._tokens.copy_(tokens)
-        return captured
+        try:
+            with torch.inference_mode():
+                return runner.steps(steps)
+        finally:
+            _ = self._slots.where.copy_(where)
+            _ = self._tokens.copy_(tokens)
 
     def switch(self, runner: Runner) -> None:
         del self._advance  # with its CUDA graph and memory pool, before the next ones are captured
-        self._advance = self._captured(runner)
+        try:
+            self._advance = self._captured(runner)
+        except Exception:
+            self._advance = self._captured(self._runner)
+            raise
+        self._runner = runner
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:
         inputs = prompted(self._parts.processor, _padded(image))

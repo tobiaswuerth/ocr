@@ -1,3 +1,4 @@
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -123,13 +124,18 @@ class LightOnReader:
             engine.clear()
 
     def _speed_up(self, pages: Pages, seconds_per_page: float) -> None:
-        if self._faster is not None and worth_compiling(pages.expected, seconds_per_page):
-            pages.tell(Phase.COMPILING)
-            try:
-                self._engine.switch(self._faster)
-            finally:
-                pages.tell(Phase.READING)
-            self._faster = None
+        if self._faster is None or not worth_compiling(pages.expected, seconds_per_page):
+            return
+        faster, self._faster = self._faster, None
+        pages.tell(Phase.COMPILING)
+        try:
+            self._engine.switch(faster)
+        except Exception:
+            # Compiling only speeds reading up: the pages read on as before, and the log says why it failed.
+            logging.getLogger(__name__).exception("compiling the model failed")
+            pages.tell(Phase.UNCOMPILED)
+            return
+        pages.tell(Phase.READING)
 
 
 @dataclass(frozen=True, slots=True)

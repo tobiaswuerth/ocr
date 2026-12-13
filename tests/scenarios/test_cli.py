@@ -11,10 +11,11 @@ import pytest
 from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.ports import Pages, Reader
 from ocrlayer.core.errors import ReaderError
+from ocrlayer.core.phases import Phase
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
-from ocrlayer.interfaces.terminal import COMPILING
+from ocrlayer.interfaces.terminal import COMPILING, UNCOMPILED
 from ocrlayer.pdf.draft import NOTE_KEY
 from tests.support.fakes import FakeReader
 from tests.support.folders import refusing_new_files
@@ -349,7 +350,7 @@ def test_a_folder_named_like_the_output_is_no_output(tmp_path: Path) -> None:
 
 
 def test_compiling_the_model_is_announced_before_the_pages_it_speeds_up(tmp_path: Path) -> None:
-    done = run(scanned(tmp_path / "a.pdf", 40), reader=FakeReader(ANSWERS, compiles=True))
+    done = run(scanned(tmp_path / "a.pdf", 40), reader=FakeReader(ANSWERS, phases=(Phase.COMPILING, Phase.READING)))
     assert done.code == OK
     lines = done.said.splitlines()
     assert lines.index(COMPILING) < next(index for index, line in enumerate(lines) if "-> a_OCR.pdf" in line)
@@ -373,3 +374,11 @@ def test_a_path_the_system_cannot_look_up_fails_alone(tmp_path: Path) -> None:
     assert done.code == FAILED
     assert any(line.startswith("failed ") and "it cannot be looked up (" in line for line in done.said.splitlines())
     assert (tmp_path / "b_OCR.pdf").is_file()
+
+
+def test_a_compile_that_failed_is_announced_and_the_pages_are_still_read(tmp_path: Path) -> None:
+    reader = FakeReader(ANSWERS, phases=(Phase.COMPILING, Phase.UNCOMPILED))
+    done = run(scanned(tmp_path / "a.pdf", 40), reader=reader)
+    assert done.code == OK
+    assert UNCOMPILED in done.said.splitlines()
+    assert text_of(tmp_path / "a_OCR.pdf")[0].startswith("# Chapter One")

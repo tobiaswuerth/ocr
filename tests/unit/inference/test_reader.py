@@ -10,7 +10,7 @@ from PIL import Image
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.phases import Phase
 from ocrlayer.core.settings import Settings
-from ocrlayer.inference.engine import EAGER
+from ocrlayer.inference.engine import EAGER, Runner, Steps, as_is
 from ocrlayer.inference.plan import CPU_SLOTS
 from ocrlayer.inference.reader import (
     LONGEST,
@@ -130,3 +130,22 @@ def test_the_reader_compiles_when_seconds_a_page_times_pages_expected_repay_comp
     pages = ListPages(list(PAGES), expected=expected)
     reader.read(pages)
     assert pages.told == ([Phase.COMPILING, Phase.READING] if compiles else [])
+
+
+def test_a_compile_that_fails_reads_on_uncompiled_says_so_and_is_not_tried_again(
+    tiny: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(_: Steps) -> Steps:
+        message = "no C compiler"
+        raise RuntimeError(message)
+
+    expected = ListPages([*PAGES, *PAGES, *PAGES])
+    LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None).read(expected)
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", Runner(as_is, broken), ticking(10))
+    pages, again = ListPages([*PAGES, *PAGES, *PAGES], expected=10_000), ListPages(list(PAGES), expected=10_000)
+    reader.read(pages)
+    reader.read(again)
+    assert pages.given == expected.given
+    assert pages.told == [Phase.COMPILING, Phase.UNCOMPILED]
+    assert again.told == []
+    assert "no C compiler" in caplog.text

@@ -15,7 +15,7 @@ from ocrlayer.app.events import (
     Written,
 )
 from ocrlayer.core.phases import Phase
-from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, Board, Status
+from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, UNCOMPILED, Board, Status
 from ocrlayer.interfaces.ui.view import runs_html
 from tests.support.ui import board_after
 
@@ -125,3 +125,11 @@ def test_the_board_tells_its_version_without_a_snapshot() -> None:
     first = board.version
     board.tell("x")
     assert board.version == first + 1 == board.snapshot().version
+
+
+def test_a_compile_that_failed_is_noted_and_the_files_read_on() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Loaded("m", "cuda", 4, 1.0), Phased(Phase.COMPILING))
+    board(Phased(Phase.UNCOMPILED))
+    snapshot = board.snapshot()
+    assert snapshot.status == f"m on cuda · {UNCOMPILED}"
+    assert snapshot.phase == Phase.READING

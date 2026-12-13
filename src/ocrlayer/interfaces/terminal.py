@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import TextIO
 
 from ocrlayer.app.events import (
@@ -20,6 +21,8 @@ TENTHS = 10
 MINUTE = 60
 CLEAR = "\r\x1b[K"
 COMPILING = "compiling the model for speed: the pages left repay it (under a minute)"
+UNCOMPILED = "compiling the model failed (the error is above): reading on at the usual speed"
+SAID_OF_PHASE = MappingProxyType({Phase.COMPILING: COMPILING, Phase.UNCOMPILED: UNCOMPILED})
 
 
 def shown(path: Path, here: Path) -> str:
@@ -92,7 +95,7 @@ class Terminal:
                 self._line(f"failed {shown(source, self.here)}: it {problem}")
             case Finished():
                 self._line(f"{self.written} written, {self.skipped} skipped, {self.failed} failed")
-            case Phased(phase=Phase.COMPILING):
-                self._line(COMPILING)
+            case Phased(phase=phase) if phase in SAID_OF_PHASE:
+                self._line(SAID_OF_PHASE[phase])
             case _:
                 pass

@@ -90,9 +90,10 @@ ocr-layers reads pages with an engine of its own on top of transformers:
 - **CUDA graphs and flash attention** on NVIDIA GPUs: sixteen decoding steps replay as one graph, and attention reads
   only the part of each page's cache that is filled.
 - **Compiled when it pays**: once the first pages are read, ocr-layers knows its pace on this machine and how many
-  pages are still to come. When compiling the decoding step with `torch.compile` (about 15% faster, but up to half a
+  pages are still to come. When compiling the decoding step with `torch.compile` (about 15% faster, but half a
   minute to compile) would save more time than it costs, it compiles and carries on without losing a page. Triton,
-  which compiling needs, comes with PyTorch's CUDA builds on Linux and with `triton-windows` on Windows.
+  which compiling needs, comes with PyTorch's CUDA builds on Linux and with `triton-windows` on Windows. Should
+  compiling fail, ocr-layers says so and reads on at the usual speed.
 
 On an RTX 4090 that another job was using at the same time, a 48-page book of dense scans took 1 min 23 s (about 35
 pages a minute) against 13 min 50 s with transformers' own batched `generate`, with the same text. See
