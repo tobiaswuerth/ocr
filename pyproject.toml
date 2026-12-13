@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ocr-layers"
-version = "0.1.1"
+version = "0.2.0"
 description = "Local OCR for PDFs and whole books: adds a clean, searchable text layer (Markdown tables, LaTeX math, figure descriptions) that AI agents and RAG read well. Runs LightOnOCR on your own GPU or CPU, with a CLI and a drag-and-drop dashboard."
 readme = "README.md"
 license = "MIT"
