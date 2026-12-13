@@ -99,8 +99,9 @@ dev = [
 [tool.uv]
 default-groups = ["dev", "gate"]
 required-version = "==0.13.9"
-# Releases younger than a week are left out until they have been around that long: move the date on upgrading.
-exclude-newer = "2026-12-05T00:00:00Z"
+# Releases younger than a week are left out until they have been around that long: one found malicious is usually
+# pulled within days.
+exclude-newer = "7 days"
 
 [tool.uv.sources]
 # CPU builds keep CI and development lean; an install for a GPU takes the build its installer picks (README).
@@ -161,7 +162,7 @@ max-public-methods = 10
 max-complexity = 10
 
 [tool.basedpyright]
-include = ["src", "tests", "tools", "noxfile.py"]
+include = ["src", "tests", "tools", "scripts", "noxfile.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "all"
 

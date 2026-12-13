@@ -35,7 +35,8 @@ jobs:
           python-version: "3.12"
           activate-environment: true
           enable-cache: true
-      - run: uv pip install --resolution "$RESOLUTION" --torch-backend cpu -e .
+      # As of now: users install releases of the past week too, which the project's exclude-newer leaves out.
+      - run: uv pip install --resolution "$RESOLUTION" --exclude-newer "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --torch-backend cpu -e .
         env:
           RESOLUTION: ${{ matrix.resolution }}
       # Without ocr-layers itself, which is this checkout; PyTorch's CPU builds under the versions they are builds of,
