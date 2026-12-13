@@ -73,11 +73,11 @@ class ListPages:
         self.told.append(phase)
 
 
-def machine(*, cuda: bool = False, mps: bool = False, mps_free: int = 0) -> Machine:
+def machine(*, cuda: bool = False, mps: bool = False, mps_free: int = 0, memory: tuple[int, int] = (0, 0)) -> Machine:
     return Machine(
         cuda=lambda: cuda,
         mps=lambda: mps,
-        memory=lambda: (0, 0),
+        memory=lambda: memory,
         emptied=lambda: None,
         peak_reset=lambda: None,
         allocated=lambda: 0,

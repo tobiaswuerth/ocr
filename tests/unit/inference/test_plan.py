@@ -41,7 +41,7 @@ def test_an_apple_gpu_reads_as_many_pages_as_its_free_memory_holds(tiny: Path) -
 
 
 def test_a_gpu_without_room_for_one_page_says_so(tiny: Path) -> None:
-    with pytest.raises(ReaderError, match=r"has 1\.0 GiB free, too little to read a page"):
+    with pytest.raises(ReaderError, match=r"has 1\.0 GiB to spare, too little to read a page"):
         _ = slots_for(layout(tiny, None), machine(mps_free=GIB), MPS_BUDGET, 64, BLANK)
 
 

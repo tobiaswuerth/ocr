@@ -9,10 +9,10 @@ from torch.utils import flop_counter
 from ocrlayer.core.settings import Settings
 from ocrlayer.inference.cuda import COMPILED, CUDA_BUDGET, FASTER, GRAPHED, flash
 from ocrlayer.inference.engine import EAGER, Runner
-from ocrlayer.inference.plan import slots_for
+from ocrlayer.inference.plan import GIB, slots_for
 from ocrlayer.inference.reader import LONGEST, MACHINE, loaded
 from tests.support.engines import PAGES, layout, read_together
-from tests.support.fakes import ListPages
+from tests.support.fakes import ListPages, machine
 
 pytestmark = pytest.mark.gpu
 LINES = ("The river ran past the old stone garden.", "Every lantern by the bridge was lit at dusk.")
@@ -45,6 +45,13 @@ def test_the_gpu_reads_as_many_pages_as_its_free_memory_holds(tiny: Path) -> Non
     count = slots_for(planned, MACHINE, CUDA_BUDGET, 1 << 20, Image.new("RGB", (56, 56), "white"))
     free, _ = torch.cuda.mem_get_info()
     assert 1 <= count <= free // planned.bytes_per_slot
+
+
+def test_the_model_leaves_a_sixth_of_the_gpu_free_for_the_display_and_other_programs(tiny: Path) -> None:
+    planned = layout(tiny, flash, "cuda", torch.bfloat16)
+    room = CUDA_BUDGET.free(planned, machine(memory=(20 * GIB, 24 * GIB)))
+    crowded = CUDA_BUDGET.free(planned, machine(memory=(3 * GIB, 24 * GIB)))
+    assert (room, crowded) == (16 * GIB, 0)
 
 
 def typed_page() -> Image.Image:

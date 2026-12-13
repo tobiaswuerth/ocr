@@ -52,8 +52,8 @@ ocr-ui                          # the dashboard: drop files and folders onto it
 
 A file that already has an `_OCR` sibling is skipped, and `_OCR` files are never read again, so running ocr
 over the same folder twice only reads what is new. Options: `--device cpu|cuda|mps` (default: the fastest there
-is) and `--batch N` (default: as many pages as the GPU's free memory holds, at most 64; ocr measures this each
-start).
+is) and `--batch N` (default: as many pages as fit while a sixth of the GPU's memory stays free for other
+programs, at most 64; ocr measures this each start).
 
 ## What the text layer holds
 
@@ -84,7 +84,9 @@ pdfium, pypdf, pdfminer and MuPDF all extract it in reading order.
 ocr-layers reads pages with an engine of its own on top of transformers:
 
 - **Calibrated to the machine**: at start it measures the GPU's free memory and the memory a page needs, and reads as
-  many pages at once as fit. On an Apple GPU it sizes itself by the memory macOS allows it; on the CPU it reads two.
+  many pages at once as fit while a sixth of the GPU's memory stays free for the display and other programs: on a
+  fuller GPU, Windows moves memory out to the RAM and reading slows many times over. On an Apple GPU it sizes itself
+  by the memory macOS allows it; on the CPU it reads two.
 - **No waiting for the slowest page**: a page that is done frees its slot for the next one at once, while the PDF
   thread renders pages ahead, so the GPU never idles between pages.
 - **CUDA graphs and flash attention** on NVIDIA GPUs: sixteen decoding steps replay as one graph, and attention reads
