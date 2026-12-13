@@ -1,6 +1,6 @@
 import ast
 import copy
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from types import MappingProxyType
 from typing import cast, final, override
 
@@ -19,6 +19,23 @@ def aliases(tree: ast.Module) -> Mapping[str, str]:
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             found.update((alias.asname or alias.name, f"{node.module}.{alias.name}") for alias in node.names)
     return MappingProxyType(found)
+
+
+def definitions(body: Iterable[ast.stmt]) -> Iterator[tuple[str, ast.stmt]]:
+    for node in body:
+        match node:
+            case (
+                ast.FunctionDef(name=name)
+                | ast.AsyncFunctionDef(name=name)
+                | ast.ClassDef(name=name)
+                | ast.TypeAlias(name=ast.Name(id=name))
+                | ast.AnnAssign(target=ast.Name(id=name))
+            ):
+                yield name, node
+            case ast.Assign(targets=targets):
+                yield from ((each.id, node) for each in targets if isinstance(each, ast.Name))
+            case _:
+                pass
 
 
 def _own(scope: ast.AST) -> Iterator[ast.AST]:
