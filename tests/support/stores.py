@@ -91,5 +91,7 @@ def _above(known: tuple[str, ...]) -> frozenset[str]:
 
 _home_of_its_own()
 KNOWN = _known()
-GUARD = Guard(_normals(TEMPORARY), _normals(REAL_HOME), KNOWN, _above(KNOWN))
+# The temporary folder by the name tempfile gives and by the one the system resolves it to: /var and /private/var on
+# macOS, a short 8.3 name and the long one on Windows.
+GUARD = Guard(_normals(TEMPORARY, TEMPORARY.resolve()), _normals(REAL_HOME), KNOWN, _above(KNOWN))
 sys.addaudithook(GUARD)
