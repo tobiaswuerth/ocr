@@ -177,56 +177,39 @@ name = "Layers: interfaces over app over the adapters over the core"
 type = "layers"
 layers = ["ocrlayer.interfaces", "ocrlayer.app", "ocrlayer.pdf | ocrlayer.inference", "ocrlayer.core"]
 
-[[tool.importlinter.contracts]]
-name = "The core does no I/O and uses no library of an adapter"
-type = "forbidden"
-source_modules = ["ocrlayer.core"]
-forbidden_modules = ["pypdfium2", "pikepdf", "torch", "transformers", "PIL", "webview", "os", "io", "subprocess", "socket", "shutil", "tempfile"]
-
+# The libraries below are contained by allowlist: source_modules is the whole package, so a module added later is
+# refused until it is named here. The core's I/O is held to an allowlist of standard-library names by
+# tools/check_core.py.
 [[tool.importlinter.contracts]]
 name = "pypdfium2 is used by the page reader alone"
 type = "forbidden"
-source_modules = [
-    "ocrlayer.app",
-    "ocrlayer.core",
-    "ocrlayer.inference",
-    "ocrlayer.interfaces",
-    "ocrlayer.pdf.content",
-    "ocrlayer.pdf.draft",
-    "ocrlayer.pdf.stripping",
-]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["pypdfium2"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "pikepdf is used by the PDF writer alone"
 type = "forbidden"
-source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.inference", "ocrlayer.interfaces", "ocrlayer.pdf.content", "ocrlayer.pdf.pages"]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["pikepdf"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.pdf.draft -> pikepdf", "ocrlayer.pdf.stripping -> pikepdf"]
 
 [[tool.importlinter.contracts]]
 name = "torch and transformers are used by the inference adapter alone"
 type = "forbidden"
-source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.pdf", "ocrlayer.interfaces"]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["torch", "transformers"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.inference.** -> torch", "ocrlayer.inference.** -> transformers"]
 
 [[tool.importlinter.contracts]]
 name = "pywebview is used by the dashboard's window alone"
 type = "forbidden"
-source_modules = [
-    "ocrlayer.app",
-    "ocrlayer.core",
-    "ocrlayer.pdf",
-    "ocrlayer.inference",
-    "ocrlayer.interfaces.cli",
-    "ocrlayer.interfaces.terminal",
-    "ocrlayer.interfaces.ui.board",
-    "ocrlayer.interfaces.ui.view",
-]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["webview"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.interfaces.ui.window -> webview", "ocrlayer.interfaces.ui.app -> webview"]
 
 [[tool.importlinter.contracts]]
 name = "No import cycles between sibling modules"

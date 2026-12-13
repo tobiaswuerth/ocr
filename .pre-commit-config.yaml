@@ -99,7 +99,13 @@ repos:
         name: no inline suppression of a check (each needs the owner's approval first)
         entry: '#\s*(noqa|type:\s*ignore|(based)?pyright:|ruff:|fmt:\s*(skip|off)|pragma:\s*no\s*(cover|branch)|nosec|pylint:|mypy:)'
         language: pygrep
-        types: [python]
+        types_or: [python, pyi]
+      - id: no-suppressions
+        alias: no-suppressions-web
+        name: no inline suppression of a check in the page and its style
+        entry: "(biome|prettier|eslint|stylelint)-(ignore|disable)"
+        language: pygrep
+        types_or: [html, css]
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: 17e12779811926f000bdfa1795f9e3735dd71ac3 # frozen: 0.26
