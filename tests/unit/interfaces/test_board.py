@@ -103,7 +103,7 @@ def test_a_cancelled_run_shows_its_files_cancelled_and_offers_no_cancel() -> Non
     html = runs_html(board.snapshot())
     assert board.snapshot().runs[1].files[BOOK].status is Status.CANCELLED
     assert 'data-cancel="1"' not in html
-    assert "1 cancelled" in html
+    assert '<span class="pill cancelled">cancelled</span>' in html
 
 
 def test_a_new_board_says_it_is_ready() -> None:

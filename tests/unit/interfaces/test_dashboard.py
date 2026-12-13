@@ -40,7 +40,7 @@ def test_the_page_shows_progress_and_escapes_every_name() -> None:
     html = runs_html(board.snapshot())
     assert "<img" not in html
     assert "&lt;img src=x onerror=alert(1)&gt;.pdf" in html
-    assert "1 of 4 pages read · 6 with text already" in html
+    assert "1/4 pages read · 6 with text already" in html
     assert "shelf, book.pdf, &lt;img src=x onerror=alert(1)&gt;.pdf and 1 more" in html
     assert 'style="width:25.0%"' in html
 
@@ -127,11 +127,11 @@ def test_the_dashboard_runs_until_stopped() -> None:
     assert len(surface.scripts) == 1
 
 
-def test_a_queued_run_shows_an_empty_bar_and_no_page_count() -> None:
+def test_a_queued_file_shows_no_bar_and_no_page_count() -> None:
     board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK))
     html = runs_html(board.snapshot())
-    assert 'style="width:0.0%"' in html
-    assert "0 of 1 files<" in html
+    assert "progressbar" not in html
+    assert '<span class="pill queued">queued</span>' in html
     assert "pages" not in html.split("</header>")[0]
 
 
@@ -250,7 +250,7 @@ def test_the_page_holds_every_element_the_dashboard_drives() -> None:
 def test_the_status_is_read_out_and_the_bars_say_how_far_they_are() -> None:
     page = PAGE.read_text(encoding="utf-8")
     assert 'id="status" class="status" aria-live="polite"' in page
-    html = runs_html(board_after(Submitted(1, (BOOK,))).snapshot())
+    html = runs_html(board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 4, 4)).snapshot())
     assert 'role="progressbar" aria-valuenow="0"' in html
 
 

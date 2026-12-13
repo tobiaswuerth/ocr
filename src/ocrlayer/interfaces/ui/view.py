@@ -2,6 +2,7 @@ import math
 from html import escape
 from types import MappingProxyType
 
+from ocrlayer.core.naming import output_of
 from ocrlayer.core.phases import Phase
 from ocrlayer.interfaces.ui.board import FileRow, RunRow, Snapshot, Status
 
@@ -11,6 +12,9 @@ MINUTE = 60
 ROUNDING_SECONDS = 10
 FEWEST_PACED = 2
 EMPTY = '<p class="empty">Nothing read yet. Drop a PDF or a folder above.</p>'
+LOOKING = "looking for PDFs…"
+NO_PDFS = "no PDFs found"
+WORKING = frozenset({Status.READING, Status.WRITING})
 DEVICE_NAMES = MappingProxyType({"cuda": "GPU (CUDA)", "mps": "GPU (Apple)", "cpu": "CPU"})
 
 
@@ -44,11 +48,11 @@ def _title(run: RunRow) -> str:
 def _detail(row: FileRow) -> str:
     match row.status:
         case Status.READING:
-            return f"{row.read} of {row.reading} pages read" + (
+            return f"{row.read}/{row.reading} pages read" + (
                 f" · {row.pages - row.reading} with text already" if row.pages > row.reading else ""
             )
         case Status.WRITING:
-            return "writing"
+            return f"→ {output_of(row.path).name}"
         case Status.DONE:
             return f"→ {row.note}"
         case Status.SKIPPED | Status.FAILED:
@@ -56,19 +60,25 @@ def _detail(row: FileRow) -> str:
         case Status.CANCELLED:
             return "left as it was"
         case _:
-            return "waiting"
+            return ""
+
+
+def _waiting(row: FileRow, phase: str) -> str:
+    return " waiting" if row.status is Status.READING and phase != Phase.READING else ""
+
+
+def _pill(row: FileRow, phase: str) -> str:
+    said = phase if row.status is Status.READING else row.status
+    return f'<span class="pill {row.status}{_waiting(row, phase)}">{said}</span>'
 
 
 def _file(row: FileRow, phase: str) -> str:
-    working = row.status in {Status.READING, Status.WRITING}
-    waiting = row.status is Status.READING and phase != Phase.READING
-    bar = _bar(row.read, row.reading, waiting=waiting) if working else ""
-    pill = phase if row.status is Status.READING else row.status
+    waiting = _waiting(row, phase)
+    bar = _bar(row.read, row.reading, waiting=bool(waiting)) if row.status in WORKING else ""
     return (
-        f'<li class="file {row.status}{" waiting" if waiting else ""}" title="{escape(str(row.path))}">'
+        f'<li class="file {row.status}{waiting}" title="{escape(str(row.path))}">'
         f'<span class="name">{escape(row.path.name)}</span>'
-        f'<span class="pill">{pill}</span>'
-        f'<span class="detail">{escape(_detail(row))}</span>{bar}</li>'
+        f'<span class="detail">{escape(_detail(row))}</span>{_pill(row, phase)}{bar}</li>'
     )
 
 
@@ -97,29 +107,56 @@ def _run_bar(run: RunRow, phase: str) -> str:
 
 def _counts(run: RunRow) -> str:
     rows = list(run.files.values())
+    if not rows:
+        return NO_PDFS if run.finished else LOOKING
     read, reading = run.pages
     failed = sum(row.status is Status.FAILED for row in rows)
     cancelled = sum(row.status is Status.CANCELLED for row in rows)
     return (
-        f"{run.ended} of {len(rows)} files"
-        + (f" · {read} of {reading} pages" if reading else "")
+        f"{run.ended}/{len(rows)} files"
+        + (f" · {read}/{reading} pages" if reading else "")
         + _pace(run)
         + (f' · <span class="bad">{failed} failed</span>' if failed else "")
         + (f" · {cancelled} cancelled" if cancelled else "")
     )
 
 
-def _run(run: RunRow, phase: str) -> str:
+def _cancel(run: RunRow) -> str:
+    return "" if run.finished else f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
+
+
+def _bar_of(run: RunRow, phase: str) -> str:
+    started = any(row.status is not Status.QUEUED for row in run.files.values())
+    return _run_bar(run, phase) if started and not run.finished else ""
+
+
+def _single(run: RunRow, row: FileRow, phase: str) -> str:
+    state = "finished" if run.finished else "active"
+    return (
+        f'<section class="run {state} single {row.status}{_waiting(row, phase)}"><header>'
+        f'<h2 title="{escape(str(row.path))}">{escape(row.path.name)}</h2>'
+        f'<span class="count">{escape(_detail(row))}{_pace(run)}</span>{_pill(row, phase)}{_cancel(run)}</header>'
+        f"{_bar_of(run, phase)}</section>"
+    )
+
+
+def _many(run: RunRow, phase: str) -> str:
     rows = list(run.files.values())
     shown = "".join(_file(row, phase) for row in rows[:MOST_ROWS])
     hidden = f'<li class="more">and {len(rows) - MOST_ROWS} more files</li>' if len(rows) > MOST_ROWS else ""
+    listed = f"<ul>{shown}{hidden}</ul>" if rows else ""
     state = "finished" if run.finished else "active"
-    cancel = "" if run.finished else f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
     return (
-        f'<section class="run {state}"><header><h2>{escape(_title(run))}</h2>{cancel}'
-        f'<span class="count">{_counts(run)}</span></header>'
-        f"{_run_bar(run, phase) if not run.finished else ''}<ul>{shown}{hidden}</ul></section>"
+        f'<section class="run {state}"><header><h2>{escape(_title(run))}</h2>'
+        f'<span class="count">{_counts(run)}</span>{_cancel(run)}</header>{_bar_of(run, phase)}{listed}</section>'
     )
+
+
+def _run(run: RunRow, phase: str) -> str:
+    rows = list(run.files.values())
+    if len(rows) == 1 and run.paths == (rows[0].path,):
+        return _single(run, rows[0], phase)
+    return _many(run, phase)
 
 
 def runs_html(snapshot: Snapshot) -> str:
