@@ -22,7 +22,7 @@ from ocrlayer.interfaces.ui.app import PAGE
 from ocrlayer.interfaces.ui.board import Board
 from ocrlayer.interfaces.ui.view import EMPTY, MOST_ROWS, runs_html
 from ocrlayer.interfaces.ui.window import OVER, PDF_FILES, Dashboard, dropped
-from tests.ui import FakeSurface, board_after, dropping
+from tests.support.ui import FakeSurface, board_after, dropping
 
 SHELF = Path("/shelf")
 BOOK = SHELF / "book.pdf"

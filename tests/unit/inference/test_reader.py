@@ -24,8 +24,8 @@ from ocrlayer.inference.reader import (
     net_from,
     processor_from,
 )
-from tests.engines import PAGES, layout
-from tests.fakes import Counted, ListPages, machine
+from tests.support.engines import PAGES, layout
+from tests.support.fakes import Counted, ListPages, machine
 
 
 def tiny_loading(tiny: Path) -> Loading:

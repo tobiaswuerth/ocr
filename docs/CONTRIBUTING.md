@@ -18,8 +18,10 @@ with `main` (a ruleset in the repository's settings): what merges is what was te
 - `package`: builds the sources and the wheel, checks what they hold and `twine check`s them, installs the wheel into a clean environment and runs `ocr` there on a PDF, which must not load the model.
 
 Every scenario in `tests/scenarios` runs through the real entry points (`ocrlayer.interfaces.cli.main` and
-`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/tiny.py` builds a tiny LightOnOCR from scratch, which
+`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, which
 `tests/unit/inference` runs through the real transformers classes, so no test downloads anything.
+
+The tests' helpers live in `tests/support`.
 
 Generated files are never edited by hand: `python -m tools font --write` makes the glyphless font, and
 `python -m tools art --write` draws the app icon (`icon.png`, `icon.ico`) and `docs/header.svg` from one set of

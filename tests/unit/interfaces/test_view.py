@@ -18,7 +18,7 @@ from ocrlayer.app.events import (
     Written,
 )
 from ocrlayer.interfaces.ui.view import MOST_ROWS, devices_html, left, runs_html
-from tests.ui import board_after
+from tests.support.ui import board_after
 
 SHELF = Path("/shelf")
 BOOK, NOTES, SLIDES = SHELF / "book.pdf", SHELF / "notes.pdf", SHELF / "slides.pdf"

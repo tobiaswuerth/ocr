@@ -17,7 +17,7 @@ from ocrlayer.app.events import (
 from ocrlayer.core.phases import Phase
 from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, Board, Status
 from ocrlayer.interfaces.ui.view import runs_html
-from tests.ui import board_after
+from tests.support.ui import board_after
 
 SHELF = Path("/shelf")
 BOOK = SHELF / "book.pdf"

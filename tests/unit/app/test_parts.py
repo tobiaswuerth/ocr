@@ -12,8 +12,8 @@ from ocrlayer.app.intake import QUEUED, Intake
 from ocrlayer.app.lazy import LazyReader
 from ocrlayer.app.ports import Pages
 from ocrlayer.core.settings import Settings
-from tests.fakes import FakeReader, ListPages
-from tests.pdfs import scanned
+from tests.support.fakes import FakeReader, ListPages
+from tests.support.pdfs import scanned
 
 BOOK = Path("/shelf/book.pdf")
 

@@ -16,9 +16,9 @@ from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
 from ocrlayer.interfaces.terminal import COMPILING
 from ocrlayer.pdf.draft import NOTE_KEY
-from tests.fakes import FakeReader
-from tests.folders import refusing_new_files
-from tests.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of, scanned
+from tests.support.fakes import FakeReader
+from tests.support.folders import refusing_new_files
+from tests.support.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of, scanned
 
 PAGE_ONE = """![title](100,50,900,80) # Chapter One
 

@@ -2,7 +2,7 @@ import pytest
 
 from ocrlayer.core.settings import Devices
 from ocrlayer.inference.devices import NO_CUDA_BUILD, devices, nvidia_driver
-from tests.fakes import machine
+from tests.support.fakes import machine
 
 
 @pytest.mark.parametrize(

@@ -8,8 +8,8 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
 - Layers (import-linter, pyproject.toml): `interfaces` over `app` over `pdf` and `inference` over `core`. The core
   does no I/O. pypdfium2 lives in `pdf.pages`, pikepdf in `pdf.draft` and `pdf.stripping`, torch and transformers in
   `inference`, pywebview in `interfaces.ui.window` and `interfaces.ui.app`.
-- The real model never runs in the gate: `tests/tiny.py` builds a tiny LightOnOCR from scratch, and
-  `tests/fakes.py` reads pages by their background shade.
+- The real model never runs in the gate: `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, and
+  `tests/support/fakes.py` reads pages by their background shade.
 - Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`, and the icon
   (`interfaces/ui/static/icon.png`, `icon.ico`) and `docs/header.svg` by `python -m tools art --write`; never edit them.
 - Ruff rule COM812 is off: it conflicts with the formatter.

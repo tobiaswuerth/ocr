@@ -8,7 +8,7 @@ from ocrlayer.core.errors import DocumentError
 from ocrlayer.pdf.draft import Draft
 from ocrlayer.pdf.pages import Pages
 from ocrlayer.pdf.stripping import strip_invisible_text, visible
-from tests.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of
+from tests.support.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of
 
 
 def test_a_file_that_cannot_be_read_says_so(tmp_path: Path) -> None:

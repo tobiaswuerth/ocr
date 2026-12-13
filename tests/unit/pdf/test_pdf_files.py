@@ -9,7 +9,7 @@ from ocrlayer.core.errors import DocumentError
 from ocrlayer.core.layout import lines
 from ocrlayer.pdf.draft import NOTE_KEY, Draft, PageLayer
 from ocrlayer.pdf.pages import Pages
-from tests.pdfs import Sheet, pdf_of
+from tests.support.pdfs import Sheet, pdf_of
 
 
 def text_of(source: Path | bytes) -> list[list[str]]:

@@ -9,9 +9,9 @@ from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Devices, Settings
 from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.ui.app import ICON, PAGE, Gui, Process, main
-from tests.fakes import FakeReader
-from tests.pdfs import scanned
-from tests.ui import FakeSurface, dropping
+from tests.support.fakes import FakeReader
+from tests.support.pdfs import scanned
+from tests.support.ui import FakeSurface, dropping
 
 PATIENCE_SECONDS = 20.0
 ANSWER = "![text](100,100,500,120) Read from the dashboard."

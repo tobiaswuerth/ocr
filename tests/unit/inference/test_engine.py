@@ -5,10 +5,10 @@ import pytest
 from ocrlayer.core.loops import LOOP_LENGTH
 from ocrlayer.inference.engine import EAGER, Ends, complete, kept
 from ocrlayer.inference.slots import Kernel
-from tests.engines import PAGES, layout, read_together, recomputed
-from tests.fakes import Counted, ListPages
-from tests.kernels import reference
-from tests.tiny import NAMES, STOP
+from tests.support.engines import PAGES, layout, read_together, recomputed
+from tests.support.fakes import Counted, ListPages
+from tests.support.kernels import reference
+from tests.support.tiny import NAMES, STOP
 
 END = NAMES.index(STOP)
 SPECIAL = 0
