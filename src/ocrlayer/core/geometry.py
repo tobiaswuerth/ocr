@@ -8,6 +8,18 @@ type Matrix = tuple[float, float, float, float, float, float]
 type Rectangle = tuple[float, float, float, float]
 
 
+def _ordered(box: Rectangle) -> Rectangle:
+    left, bottom, right, top = box
+    return min(left, right), min(bottom, top), max(left, right), max(bottom, top)
+
+
+def shown(crop: Rectangle, media: Rectangle) -> Rectangle:
+    # A viewer shows the crop box clipped to the media box, whichever corners the PDF names.
+    left, bottom, right, top = _ordered(crop)
+    media_left, media_bottom, media_right, media_top = _ordered(media)
+    return max(left, media_left), max(bottom, media_bottom), min(right, media_right), min(top, media_top)
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class Frame:
     crop: Rectangle

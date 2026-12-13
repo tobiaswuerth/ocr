@@ -7,7 +7,7 @@ import pypdfium2.raw as pdfium_c
 from PIL import Image
 
 from ocrlayer.core.errors import DocumentError
-from ocrlayer.core.geometry import Frame, Rectangle
+from ocrlayer.core.geometry import Frame, Rectangle, shown
 from ocrlayer.core.pages import Glyph, Page
 
 POINTS_AN_INCH = 72
@@ -98,7 +98,7 @@ class Pages:
 
 
 def _frame(page: pdfium.PdfPage) -> Frame:
-    return Frame(page.get_cropbox(), page.get_rotation() // QUARTER_TURN)
+    return Frame(shown(page.get_cropbox(), page.get_mediabox()), page.get_rotation() // QUARTER_TURN)
 
 
 def _glyphs(page: pdfium.PdfPage, frame: Frame) -> tuple[Glyph, ...]:

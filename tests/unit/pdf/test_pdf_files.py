@@ -186,3 +186,22 @@ def test_pdfium_reads_the_layer_as_text_of_its_page(tmp_path: Path) -> None:
         assert document[0].get_textpage().get_text_range() == "Hello layer"
     finally:
         document.close()
+
+
+@pytest.mark.parametrize("crop", [(-100, -100, 712, 892), (612, 792, 0, 0), (612, 0, 0, 792)])
+def test_the_frame_is_the_part_of_the_page_a_viewer_shows(tmp_path: Path, crop: tuple[float, ...]) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(crop=(crop[0], crop[1], crop[2], crop[3]))])
+    with Pages.opened(source) as pages:
+        frame = pages.frame(0)
+        image = pages.render(0, 792)
+    assert frame.crop == (0, 0, 612, 792)
+    assert image.size == (612, 792)
+
+
+def test_a_frame_cropped_beyond_the_media_agrees_with_how_the_page_is_drawn(tmp_path: Path) -> None:
+    sheet = Sheet(crop=(-100, -100, 712, 892), raw=b"0 g 0 692 100 100 re f\n")
+    with Pages.opened(pdf_of(tmp_path / "a.pdf", [sheet])) as pages:
+        image = pages.render(0, 792).convert("L")
+        frame = pages.frame(0)
+    x, y = frame.share(50, 742)
+    assert image.getpixel((int(x * image.width), int(y * image.height))) == 0
