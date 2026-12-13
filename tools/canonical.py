@@ -1,5 +1,4 @@
 import ast
-import copy
 from collections.abc import Iterable, Iterator, Mapping
 from types import MappingProxyType
 from typing import cast, final, override
@@ -161,9 +160,10 @@ class _Unquoted(ast.NodeTransformer):
         return node
 
 
+# Both rewrite the tree they are given, which the checks parse for them alone: copying it cost most of their time.
 def unquoted(tree: ast.Module) -> ast.Module:
-    return ast.fix_missing_locations(cast("ast.Module", _Unquoted().visit(copy.deepcopy(tree))))
+    return ast.fix_missing_locations(cast("ast.Module", _Unquoted().visit(tree)))
 
 
 def imports_resolved(tree: ast.Module) -> ast.Module:
-    return ast.fix_missing_locations(cast("ast.Module", _Resolved(aliases(tree)).visit(copy.deepcopy(tree))))
+    return ast.fix_missing_locations(cast("ast.Module", _Resolved(aliases(tree)).visit(tree)))
