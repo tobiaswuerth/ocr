@@ -15,7 +15,7 @@ searchable text layer: tables as Markdown, formulas as LaTeX, figures described 
 order. The page images stay exactly as they were, so the PDF still bundles every figure while ChatGPT, Claude,
 RAG pipelines and Ctrl+F read its text.
 
-![The ocr-layers dashboard: three runs, one being read with its pace and the time left](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
+![The ocr-layers dashboard: a folder of lecture notes being read with its pace and the time left, one file waiting, one done, one skipped and one failed, a folded folder and a finished file](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
 
 - **Local and private**: no cloud, no API key. The model ([LightOnOCR-3-1B](https://huggingface.co/lightonai/LightOnOCR-3-1B),
   Apache 2.0) downloads once and runs offline after that.
