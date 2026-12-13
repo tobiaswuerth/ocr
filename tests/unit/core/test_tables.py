@@ -86,3 +86,27 @@ def test_cells_and_rows_without_end_tags_keep_their_text() -> None:
 def test_a_span_that_is_no_number_is_written_escaped() -> None:
     converted = tables_as_markdown("<table><tr><td colspan='2\" x=\"y'>a</td></tr></table>")
     assert converted == '<table><tr><td colspan="2&quot; x=&quot;y">a</td></tr></table>'
+
+
+def test_a_less_than_sign_that_opens_no_tag_is_text() -> None:
+    converted = tables_as_markdown("<table><tr><td>x<y</td><td>$a<b$</td><td>1 < 2</td></tr></table>")
+    assert converted == "| x<y | $a<b$ | 1 < 2 |\n| --- | --- | --- |"
+
+
+def test_text_outside_the_cells_moves_before_the_table() -> None:
+    converted = tables_as_markdown("<table><caption>Table 3. Yields</caption><tr><td>1</td></tr></table>")
+    assert converted == "Table 3. Yields\n| 1 |\n| --- |"
+
+
+def test_a_table_gets_lines_of_its_own() -> None:
+    assert tables_as_markdown("x<table><tr><td>1</td></tr></table>after") == "x\n| 1 |\n| --- |\nafter"
+
+
+def test_signs_that_only_look_like_a_tag_are_text() -> None:
+    converted = tables_as_markdown('<table><tr><td>a<b and c>d</td><td><b>bold</b> <td colspan="1">e</tr></table>')
+    assert converted == "| a<b and c>d | bold | e |\n| --- | --- | --- |"
+
+
+def test_a_span_written_without_quotes_still_merges_cells() -> None:
+    converted = tables_as_markdown("<table><tr><td colspan=2>a</td></tr><tr><td>b</td><td>c</td></tr></table>")
+    assert converted == '<table><tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr></table>'
