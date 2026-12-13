@@ -21,7 +21,9 @@ Every scenario in `tests/scenarios` runs through the real entry points (`ocrlaye
 `ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, which
 `tests/unit/inference` runs through the real transformers classes, so no test downloads anything.
 
-The tests' helpers live in `tests/support`.
+The tests' helpers live in `tests/support`. Tests run in a home of their own, and a guard (`tests/support/stores.py`)
+fails a test that opens a PDF outside the temporary folders or lists a folder of the real home: what ocr-layers reads
+there is someone's documents.
 
 Generated files are never edited by hand: `python -m tools font --write` makes the glyphless font, and
 `python -m tools art --write` draws the app icon (`icon.png`, `icon.ico`) and `docs/header.svg` from one set of
