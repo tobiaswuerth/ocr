@@ -205,3 +205,14 @@ def test_a_frame_cropped_beyond_the_media_agrees_with_how_the_page_is_drawn(tmp_
         frame = pages.frame(0)
     x, y = frame.share(50, 742)
     assert image.getpixel((int(x * image.width), int(y * image.height))) == 0
+
+
+@pytest.mark.parametrize(
+    "raw", [b"q 0.5 0 0 0.5 0 0 cm q\n", b"Q Q 0.5 0 0 0.5 0 0 cm\n"], ids=["unclosed", "overclosed"]
+)
+def test_the_text_layer_ignores_a_page_that_leaves_its_graphics_state_changed(tmp_path: Path, raw: bytes) -> None:
+    target = written(tmp_path, Sheet(raw=raw), "Placed", Box(0.1, 0.1, 0.5, 0.2))
+    with Pages.opened(target) as pages:
+        glyphs = pages.page(0).glyphs
+    assert "".join(glyph.char for glyph in glyphs) == "Placed"
+    assert all(0.1 <= glyph.x <= 0.5 and 0.1 <= glyph.y <= 0.2 for glyph in glyphs)
