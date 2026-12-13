@@ -1,3 +1,4 @@
+import itertools
 from html import escape
 from pathlib import Path
 
@@ -15,8 +16,10 @@ from ocrlayer.app.events import (
     Skipped,
     Started,
     Submitted,
+    Underway,
     Written,
 )
+from ocrlayer.interfaces.ui.board import Board
 from ocrlayer.interfaces.ui.view import LOOKING, MOST_ROWS, NO_PDFS, devices_html, left, runs_html
 from tests.support.ui import board_after
 
@@ -29,7 +32,7 @@ CANCEL = '<button class="cancel" type="button" data-cancel="1">Cancel</button>'
 
 
 def html(*events: Event, times: tuple[float, ...] = ()) -> str:
-    ticks = iter(times)
+    ticks = itertools.chain(times, itertools.repeat(times[-1] if times else 0.0))
     return runs_html(board_after(*events, clock=lambda: next(ticks)).snapshot())
 
 
@@ -45,9 +48,9 @@ def row(path: Path, status: str, detail: str, said: str = "", inner: str = "") -
     )
 
 
-def bar(width: str, *, waiting: bool = False) -> str:
+def bar(width: str, look: str = "") -> str:
     return (
-        f'<div class="bar{" waiting" if waiting else ""}" role="progressbar" aria-valuenow="{float(width):.0f}"'
+        f'<div class="bar{" " + look if look else ""}" role="progressbar" aria-valuenow="{float(width):.0f}"'
         f' aria-valuemin="0" aria-valuemax="100"><span style="width:{width}%"></span></div>'
     )
 
@@ -69,7 +72,7 @@ def test_a_file_waiting_for_the_model_says_so_over_a_striped_bar() -> None:
     shown = html(*OPENED, Loading("m"))
     assert 'class="run active single reading waiting"' in shown
     assert f"{pill('reading waiting', 'loading model')}{CANCEL}</header>" in shown
-    assert shown.endswith(f"</header>{bar('0.0', waiting=True)}</section>")
+    assert shown.endswith(f"</header>{bar('0.0', 'waiting')}</section>")
 
 
 def test_a_finished_run_of_one_file_names_its_output_without_bar_or_cancel() -> None:
@@ -88,13 +91,13 @@ def test_in_a_run_of_many_files_each_is_one_line_and_the_one_read_fills_its_line
 def test_a_file_of_many_waiting_for_the_model_says_so() -> None:
     shown = html(*SHELVED, Loading("m"))
     detail = "0/8 pages read · 2 with text already"
-    assert row(BOOK, "reading waiting", detail, "loading model", bar("0.0", waiting=True)) in shown
-    assert f"</header>{bar('0.0', waiting=True)}<ul>" in shown
+    assert row(BOOK, "reading waiting", detail, "loading model", bar("0.0", "waiting")) in shown
+    assert f"</header>{bar('0.0', 'waiting')}<ul>" in shown
 
 
 def test_a_file_read_before_any_model_event_reads_plainly() -> None:
-    shown = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 8, 8))
-    assert row(BOOK, "reading", "0/8 pages read", inner=bar("0.0")) in shown
+    shown = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 8, 8), Underway(1, BOOK, 1))
+    assert row(BOOK, "reading", "0/8 pages read · 1 being read", inner=bar("0.0", "busy")) in shown
 
 
 def test_each_ended_or_waiting_state_has_its_own_words() -> None:
@@ -151,14 +154,19 @@ def test_runs_follow_one_another_and_a_full_page_of_rows_needs_no_more_line() ->
     assert 'class="more"' not in shown
 
 
-def test_the_pace_shows_from_the_second_page_read_rounded_to_a_tenth() -> None:
-    shown = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), times=(0.0, 7.0))
+def test_the_pace_counts_from_when_the_run_began_reading_rounded_to_a_tenth() -> None:
+    shown = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), times=(0.0, 7.0, 14.0))
     assert "· 8.6 pages/min · about 50 s left" in shown
 
 
+def test_pages_done_together_as_a_batch_ends_show_the_pace_since_reading_began() -> None:
+    burst = (PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), PageRead(1, BOOK, 3))
+    assert "· 9 pages/min · about 40 s left" in html(*OPENED, *burst, times=(0.0, 20.0, 20.0, 20.0))
+
+
 def test_no_pace_shows_before_time_has_passed_or_after_the_run() -> None:
-    at_once = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), times=(5.0, 5.0))
-    finished = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), Finished(1), times=(0.0, 7.0))
+    at_once = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), times=(5.0,))
+    finished = html(*OPENED, PageRead(1, BOOK, 1), PageRead(1, BOOK, 2), Finished(1), times=(0.0, 7.0, 14.0))
     assert "pages/min" not in at_once
     assert "pages/min" not in finished
 
@@ -171,7 +179,7 @@ def test_the_time_left_counts_files_not_opened_yet_as_large_as_the_opened_ones()
         Started(1, NOTES, 6, 6),
         *(PageRead(1, BOOK, read) for read in (1, 2, 3)),
     )
-    assert "· 2 pages/min · about 11 min left" in html(*events, times=(0.0, 30.0, 60.0))
+    assert "· 2 pages/min · about 11 min left" in html(*events, times=(0.0, 30.0, 60.0, 90.0))
 
 
 def test_a_device_without_a_friendly_name_shows_its_own() -> None:
@@ -196,3 +204,45 @@ def test_a_run_whose_files_all_wait_their_turn_shows_no_bar_even_while_the_model
 )
 def test_the_time_left_reads_plainly(seconds: float, said: str) -> None:
     assert left(seconds) == said
+
+
+def test_pages_being_read_are_counted_and_move_the_bar_until_one_is_done() -> None:
+    reading = (*OPENED, Loading("m"), Loaded("m", "cuda", 4, 1.0), Underway(1, BOOK, 6))
+    before = html(*reading)
+    after = html(*reading, PageRead(1, BOOK, 2), times=(0.0,))
+    assert '<span class="count">0/8 pages read · 6 being read · 2 with text already</span>' in before
+    assert before.endswith(f"</header>{bar('0.0', 'busy')}</section>")
+    assert after.endswith(f"</header>{bar('25.0')}</section>")
+
+
+def test_a_file_of_many_with_pages_being_read_shows_them() -> None:
+    shown = html(*SHELVED, Loading("m"), Loaded("m", "cuda", 4, 1.0), Underway(1, BOOK, 3))
+    assert (
+        row(BOOK, "reading", "0/8 pages read · 3 being read · 2 with text already", inner=bar("0.0", "busy")) in shown
+    )
+    assert f"</header>{bar('0.0', 'busy')}<ul>" in shown
+
+
+def test_a_file_whose_pages_wait_for_the_reader_says_so_until_one_is_taken() -> None:
+    loaded = (Loading("m"), Loaded("m", "cuda", 4, 1.0))
+    waiting = html(*OPENED, *loaded)
+    taken = html(*OPENED, *loaded, Underway(1, BOOK, 2))
+    assert '<span class="pill queued">waiting</span>' in waiting
+    assert f"{pill('reading')}{CANCEL}" in taken
+
+
+def test_the_pace_starts_with_the_first_file_that_has_pages_to_read() -> None:
+    now = [0.0]
+    board = Board(lambda: now[0])
+    for event in (Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 3, 0)):
+        board(event)
+    now[0] = 100.0
+    board(Started(1, NOTES, 4, 4))
+    now[0] = 110.0
+    board(PageRead(1, NOTES, 1))
+    assert "· 6 pages/min ·" in runs_html(board.snapshot())
+
+
+def test_a_run_with_no_page_left_to_read_shows_its_pace_and_no_time_left() -> None:
+    shown = html(*OPENED, *(PageRead(1, BOOK, read) for read in range(1, 9)), times=(0.0, 60.0))
+    assert "· 8 pages/min</span>" in shown

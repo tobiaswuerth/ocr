@@ -19,13 +19,14 @@ from ocrlayer.app.events import (
     Skipped,
     Started,
     Submitted,
+    Underway,
     Written,
 )
 from ocrlayer.core.phases import Phase
 
-type FileEvent = Found | Started | PageRead | Written | Skipped | Failed | Cancelled
+type FileEvent = Found | Started | PageRead | Underway | Written | Skipped | Failed | Cancelled
 type RunEvent = Submitted | Finished | Loading | Loaded | Phased
-FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed, Cancelled)
+FILE_EVENTS = (Found, Started, PageRead, Underway, Written, Skipped, Failed, Cancelled)
 READY = "Ready"
 COMPILING = "Compiling the model for speed, under a minute…"
 UNCOMPILED = "compiling failed, reading at the usual speed"
@@ -53,6 +54,7 @@ class FileRow:
     pages: int = 0
     reading: int = 0
     read: int = 0
+    underway: int = 0
     note: str = ""
 
 
@@ -73,6 +75,13 @@ class RunRow:
     @property
     def pages(self) -> tuple[int, int]:
         return sum(row.read for row in self.files.values()), sum(row.reading for row in self.files.values())
+
+    def row(self, path: Path) -> FileRow:
+        return self.files.setdefault(path, FileRow(path))
+
+    def pace(self, now: float) -> None:
+        self.latest = now
+        self.paced += 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,21 +109,22 @@ class Board:
             self._status = status
             self._version += 1
 
-    def _row(self, run: int, path: Path) -> FileRow:
-        files = self._runs[run].files
-        return files.setdefault(path, FileRow(path))
-
     def _filed(self, event: FileEvent) -> None:
-        row = self._row(event.run, event.source)
+        run = self._runs[event.run]
+        row = run.row(event.source)
         match event:
             case Found():
                 pass
             case Started(pages=pages, reading=reading):
                 row.status, row.pages, row.reading = Status.READING if reading else Status.WRITING, pages, reading
+                if reading and run.began is None:
+                    run.began = self._clock()
             case PageRead(read=read):
                 row.read = read
                 row.status = Status.WRITING if read == row.reading else Status.READING
-                self._paced(self._runs[event.run])
+                run.pace(self._clock())
+            case Underway(pages=pages):
+                row.underway = pages
             case Written(output=output):
                 row.status, row.note = Status.DONE, output.name
             case Skipped(reason=reason):
@@ -143,12 +153,6 @@ class Board:
             case _:
                 self._phase = event.phase
                 self._status = COMPILING if event.phase is Phase.COMPILING else self._ready
-
-    def _paced(self, run: RunRow) -> None:
-        now = self._clock()
-        run.began = now if run.began is None else run.began
-        run.latest = now
-        run.paced += 1
 
     def _apply(self, event: Event) -> None:
         if isinstance(event, FILE_EVENTS):

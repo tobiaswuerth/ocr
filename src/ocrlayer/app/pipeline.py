@@ -94,10 +94,10 @@ class Pipeline:
         except ReaderError as error:
             _ = self._desk.stop(None, f"was not read: {error.__cause__ or error}")
             raise
-        for phase in self._reading.phases():
+        report = self._reading.report()
+        for phase in report.phases:
             self._notify(Phased(phase))
-        for work, text in landed or ():
-            self._desk.record(work.job, work.index, text)
+        self._desk.landed(landed or (), report.underway)
         return landed is not None
 
     def _feed(self) -> bool:

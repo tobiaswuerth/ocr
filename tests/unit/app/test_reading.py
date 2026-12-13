@@ -151,3 +151,16 @@ def test_dropping_a_job_while_the_reader_holds_its_page_keeps_the_other_jobs_pag
     reading.drop(frozenset({1}))
     reader.proceed.set()
     assert reading.landed(WAIT) == [(Work(2, 0, Image.new("RGB", (4, 4)), 1), "text")]
+
+
+def test_the_pages_a_reader_holds_are_counted_by_their_file() -> None:
+    reader = HeldTwo()
+    reading = Reading(reader, Outlook())
+    for each in (work(0), Work(2, 0, Image.new("RGB", (4, 4)), 1), Work(2, 1, Image.new("RGB", (4, 4)), 2)):
+        reading.add(each)
+    assert reading.launch()
+    assert reader.started.wait(WAIT)
+    assert dict(reading.report().underway) == {1: 1, 2: 1}
+    reader.proceed.set()
+    assert reading.landed(WAIT) is not None
+    assert dict(reading.report().underway) == {}

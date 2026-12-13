@@ -12,6 +12,7 @@ from ocrlayer.app.events import (
     Skipped,
     Started,
     Submitted,
+    Underway,
     Written,
 )
 from ocrlayer.core.phases import Phase
@@ -85,6 +86,7 @@ def test_files_waiting_for_the_model_say_whether_it_loads_or_compiles() -> None:
     board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 4, 4), Loading("m"))
     assert ">loading model<" in runs_html(board.snapshot())
     board(Loaded("m", "cuda", 8, 1.0))
+    board(Underway(1, BOOK, 4))
     assert ">reading<" in runs_html(board.snapshot())
     board(Phased(Phase.COMPILING))
     snapshot = board.snapshot()

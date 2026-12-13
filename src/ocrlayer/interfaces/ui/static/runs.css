@@ -134,6 +134,22 @@ h2 {
   animation: stripes 0.8s linear infinite;
 }
 
+.bar.busy {
+  background: linear-gradient(90deg, var(--line) 35%, var(--accent) 50%, var(--line) 65%);
+  background-size: 300% 100%;
+  animation: sweep 1.4s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
 @keyframes stripes {
   to {
     background-position: 17px 0;
@@ -202,12 +218,21 @@ ul {
   margin: 0;
   border-radius: inherit;
   z-index: -1;
-  background: transparent;
-  animation: none;
+  background-color: transparent;
 }
 
 .file .bar span {
   background: var(--accent-soft);
+}
+
+.file .bar.busy {
+  background: linear-gradient(90deg, transparent 35%, var(--accent-soft) 50%, transparent 65%);
+  background-size: 300% 100%;
+}
+
+.file .bar.waiting {
+  background: transparent;
+  animation: none;
 }
 
 .file .pill.reading,
@@ -223,6 +248,7 @@ ul {
 
 @media (prefers-reduced-motion: reduce) {
   .bar.waiting,
+  .bar.busy,
   .pill.waiting {
     animation: none;
   }

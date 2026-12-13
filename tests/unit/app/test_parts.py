@@ -4,13 +4,27 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from PIL import Image
+
 from ocrlayer.app.desk import Desk
 from ocrlayer.app.discovery import MISSING, UNLISTED, Candidate, Problem, discovered
-from ocrlayer.app.events import Cancelled, Event, Failed, Finished, Found, Loaded, Loading, Skipped, Submitted
+from ocrlayer.app.events import (
+    Cancelled,
+    Event,
+    Failed,
+    Finished,
+    Found,
+    Loaded,
+    Loading,
+    Skipped,
+    Submitted,
+    Underway,
+)
 from ocrlayer.app.inbox import Cancel, Inbox, Submit, Tell, Use
 from ocrlayer.app.intake import QUEUED, Intake
 from ocrlayer.app.lazy import LazyReader
 from ocrlayer.app.ports import Pages
+from ocrlayer.app.work import Work
 from ocrlayer.core.settings import Settings
 from tests.support.fakes import FakeReader, ListPages
 from tests.support.pdfs import scanned
@@ -92,7 +106,7 @@ def test_a_result_for_a_file_no_longer_open_is_ignored() -> None:
     def ended(*_: object) -> None:
         pass
 
-    Desk(notify, "note", ended).record(7, 0, "late")
+    Desk(notify, "note", ended).landed([(Work(7, 0, Image.new("RGB", (4, 4)), 0), "late")], {7: 1})
     assert events == []
 
 
@@ -261,3 +275,15 @@ def test_a_file_queued_under_another_spelling_is_skipped_by_the_next_run(tmp_pat
     intake.finish(1, source)
     intake.add(3, (other,))
     assert Found(3, other.absolute()) in events
+
+
+def test_the_desk_tells_how_many_pages_of_a_file_the_reader_holds_when_it_changes(tmp_path: Path) -> None:
+    source = scanned(tmp_path / "a.pdf", 40, 40, 40)
+    events, notify = heard()
+    desk = Desk(notify, "note", lambda _, __: None)
+    desk.open(1, source)
+    first = desk.render(200, 0)
+    desk.landed([], {first.job: 2})
+    desk.landed([], {first.job: 2})
+    desk.landed([(first, "text")], {first.job: 1})
+    assert [each for each in events if isinstance(each, Underway)] == [Underway(1, source, 2), Underway(1, source, 1)]

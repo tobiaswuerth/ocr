@@ -174,12 +174,13 @@ def test_a_cancelled_run_stops_reading_and_leaves_its_files_as_they_were(tmp_pat
     def act(surface: FakeSurface) -> None:
         surface.dom.document.fire("drop", dropping(tmp_path / "slow"))
         seen.append(shown(surface, ">reading<"))
+        seen.append(shown(surface, "1 being read"))
         surface.dom.elements["#runs"].fire("click", {"target": {"attributes": {"data-cancel": "1"}}})
         seen.append(shown(surface, ">cancelled<"))
         seen.append('data-cancel="1"' not in surface.scripts[-1])
 
     assert main(FakeGui(act).gui(), FakeProcess().process(), parts(lambda _: HoldingReader())) == 0
-    assert seen == [True, True, True]
+    assert seen == [True, True, True, True]
     assert sorted(each.name for each in (tmp_path / "slow").iterdir()) == ["a.pdf"]
 
 
