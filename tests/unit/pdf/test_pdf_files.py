@@ -3,6 +3,7 @@ from pathlib import Path
 import pikepdf
 import pypdfium2 as pdfium
 import pytest
+from pikepdf import Array, Dictionary, Name
 
 from ocrlayer.core.blocks import Box
 from ocrlayer.core.errors import DocumentError
@@ -216,3 +217,30 @@ def test_the_text_layer_ignores_a_page_that_leaves_its_graphics_state_changed(tm
         glyphs = pages.page(0).glyphs
     assert "".join(glyph.char for glyph in glyphs) == "Placed"
     assert all(0.1 <= glyph.x <= 0.5 and 0.1 <= glyph.y <= 0.2 for glyph in glyphs)
+
+
+def test_invisible_text_deep_in_a_chain_of_forms_is_removed(tmp_path: Path) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(text=((72, 700, "Seen"),))])
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        shape = {"Type": Name.XObject, "Subtype": Name.Form, "BBox": Array([0, 0, 612, 792])}
+        form = pdf.make_stream(b"BT 3 Tr /F 12 Tf 72 600 Td (Old OCR) Tj ET", **shape)
+        for _ in range(3000):
+            form = pdf.make_stream(b"/F Do", Resources=Dictionary(XObject=Dictionary(F=form)), **shape)
+        pdf.pages[0].obj.Resources = Dictionary(XObject=Dictionary(Deep=form))
+        pdf.pages[0].contents_add(pdf.make_stream(b"/Deep Do"))
+        pdf.save(source)
+    with Draft.opened(source) as draft:
+        assert draft.reading is not None
+
+
+def test_invisible_text_in_a_form_that_contains_itself_is_removed(tmp_path: Path) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(text=((72, 700, "Seen"),))])
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        shape = {"Type": Name.XObject, "Subtype": Name.Form, "BBox": Array([0, 0, 612, 792])}
+        form = pdf.make_indirect(pdf.make_stream(b"BT 3 Tr /F 12 Tf 72 600 Td (Old OCR) Tj ET", **shape))
+        form.Resources = Dictionary(XObject=Dictionary(Self=form))
+        pdf.pages[0].obj.Resources = Dictionary(XObject=Dictionary(Loop=form))
+        pdf.pages[0].contents_add(pdf.make_stream(b"/Loop Do"))
+        pdf.save(source)
+    with Draft.opened(source) as draft:
+        assert draft.reading is not None
