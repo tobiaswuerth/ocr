@@ -368,11 +368,13 @@ def test_the_summary_counts_files_written_skipped_and_failed(tmp_path: Path) -> 
     assert done.said.splitlines()[-1] == "2 written, 2 skipped, 2 failed"
 
 
-def test_a_path_the_system_cannot_look_up_fails_alone(tmp_path: Path) -> None:
+def test_a_path_the_system_cannot_look_up_fails_alone_saying_why_once(tmp_path: Path) -> None:
     good = scanned(tmp_path / "b.pdf", 40)
     done = run(tmp_path / ("x" * 300 + ".pdf"), good)
     assert done.code == FAILED
-    assert any(line.startswith("failed ") and "it cannot be looked up (" in line for line in done.said.splitlines())
+    (failed,) = [line for line in done.said.splitlines() if line.startswith("failed ")]
+    assert "it cannot be looked up (" in failed
+    assert failed.count("x" * 300) == 1
     assert (tmp_path / "b_OCR.pdf").is_file()
 
 
@@ -382,3 +384,15 @@ def test_a_compile_that_failed_is_announced_and_the_pages_are_still_read(tmp_pat
     assert done.code == OK
     assert UNCOMPILED in done.said.splitlines()
     assert text_of(tmp_path / "a_OCR.pdf")[0].startswith("# Chapter One")
+
+
+def test_a_pdf_that_links_to_itself_fails_alone(tmp_path: Path) -> None:
+    for name in ("a.pdf", "z.pdf"):
+        _ = pdf_of(tmp_path / name, [Sheet(text=((72, 700, LONG_NATIVE),))])
+    loop = tmp_path / "s.pdf"
+    loop.symlink_to(loop)
+    done = run(tmp_path)
+    assert done.code == FAILED
+    assert "failed s.pdf: it cannot be looked up (" in done.said
+    assert (tmp_path / "a_OCR.pdf").is_file()
+    assert (tmp_path / "z_OCR.pdf").is_file()

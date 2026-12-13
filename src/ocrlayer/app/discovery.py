@@ -17,6 +17,7 @@ UNREACHABLE = "cannot be looked up ({})"
 @dataclass(frozen=True, slots=True)
 class Candidate:
     path: Path
+    key: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +52,7 @@ def _file(path: Path) -> Discovered:
         return Skip(path, IS_OUTPUT)
     if has_output(path):
         return Skip(path, HAS_OUTPUT.format(output_of(path).name))
-    return Candidate(path)
+    return Candidate(path, path)
 
 
 def _folder(folder: Path, walk: Walk) -> Iterator[Discovered]:
@@ -66,6 +67,10 @@ def _folder(folder: Path, walk: Walk) -> Iterator[Discovered]:
         yield Problem(folder, UNLISTED.format(error))
 
 
+def _reason(error: Exception) -> str:
+    return error.strerror if isinstance(error, OSError) and error.strerror else str(error)
+
+
 def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
     try:
         mode = path.stat().st_mode
@@ -73,7 +78,7 @@ def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
         yield Problem(path, MISSING)
         return
     except OSError as error:
-        yield Problem(path, UNREACHABLE.format(error.strerror))
+        yield Problem(path, UNREACHABLE.format(_reason(error)))
         return
     if stat.S_ISDIR(mode):
         yield from _folder(path, walk)
@@ -83,11 +88,19 @@ def _given(path: Path, walk: Walk) -> Iterator[Discovered]:
         yield _file(path)
 
 
+def identity(path: Path) -> Path:
+    return Path(os.path.normcase(path.resolve(strict=True)))
+
+
 def discovered(paths: Iterable[Path], walk: Walk = os.walk) -> Iterator[Discovered]:
     seen: set[Path] = set()
     for path in paths:
         for found in _given(path.absolute(), walk):
-            key = Path(os.path.normcase(found.path.resolve()))
+            try:
+                key = Path(os.path.normcase(found.path)) if isinstance(found, Problem) else identity(found.path)
+            except (OSError, RuntimeError) as error:  # a link that leads back to itself: RuntimeError on Python 3.12
+                yield Problem(found.path, UNREACHABLE.format(_reason(error)))
+                continue
             if key not in seen:
                 seen.add(key)
-                yield found
+                yield Candidate(found.path, key) if isinstance(found, Candidate) else found

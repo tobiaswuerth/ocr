@@ -247,3 +247,17 @@ def test_a_model_dropped_for_another_device_is_freed_at_once() -> None:
     assert lazy.device == "cuda"
     lazy.use("cpu")
     assert held[0]() is None
+
+
+def test_a_file_queued_under_another_spelling_is_skipped_by_the_next_run(tmp_path: Path) -> None:
+    source = scanned(tmp_path / "a.pdf", 40)
+    (tmp_path / "sub").mkdir()
+    other = tmp_path / "sub" / ".." / "a.pdf"
+    events, notify = heard()
+    intake = Intake(notify)
+    intake.add(1, (source,))
+    intake.add(2, (other,))
+    assert Skipped(2, other.absolute(), QUEUED) in events
+    intake.finish(1, source)
+    intake.add(3, (other,))
+    assert Found(3, other.absolute()) in events
