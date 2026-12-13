@@ -5,6 +5,29 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Changed
+
+- The dashboard is compact: a run of one file is one line with one progress bar; in a run of several files each file
+  is one line, the one being read filling its line as it goes; queued runs show no bar, and a folder still searched,
+  or holding no PDF, says so.
+- If compiling the model fails, ocr-layers says so and reads on at the usual speed, where it stopped the run.
+
+### Fixed
+
+- The text layer of a page whose crop box reaches beyond its media box, or names its corners in another order, lies
+  where the page shows its text.
+- A page whose content leaves its graphics state changed (unbalanced `q` and `Q`) no longer shifts or scales the text
+  layer.
+- Invisible text in forms nested thousands deep is removed, where it ended the run.
+- A `<` in a table cell is kept, text outside the cells (a caption) comes before the table, and a table starts on a
+  line of its own.
+- Pages thinner than about 28 pixels as rendered are read, where they ended the run.
+- A file given again under another spelling while it is still queued is read once.
+- A PDF that is a link to itself fails alone, where it ended the run.
+- Closing the dashboard no longer closes documents its pipeline may still be using.
+
 ## [0.1.1] - 2026-12-13
 
 ### Changed
@@ -31,6 +54,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   would save more time than compiling costs (Triton comes with `triton-windows` on Windows).
 - Type information for the `ocrlayer` package (`py.typed`).
 
-[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tobiaswuerth/ocr/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/tobiaswuerth/ocr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tobiaswuerth/ocr/releases/tag/v0.1.0

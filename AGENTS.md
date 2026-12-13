@@ -6,10 +6,16 @@ PyPI `ocr-layers`, commands `ocr` and `ocr-ui`, import package `ocrlayer`, repos
   CI runs all but gpu, and tests on every supported Python and platform). Green means it exited 0.
 - Supported: Python 3.12 to 3.15 on Linux (x86_64, arm64), macOS (arm64) and Windows (x86_64).
 - Layers (import-linter, pyproject.toml): `interfaces` over `app` over `pdf` and `inference` over `core`. The core
-  does no I/O. pypdfium2 lives in `pdf.pages`, pikepdf in `pdf.draft` and `pdf.stripping`, torch and transformers in
-  `inference`, pywebview in `interfaces.ui.window` and `interfaces.ui.app`.
-- The real model never runs in the gate: `tests/tiny.py` builds a tiny LightOnOCR from scratch, and
-  `tests/fakes.py` reads pages by their background shade.
+  does no I/O: it imports only the standard-library modules and names listed in `tools/check_core.py`
+  (`python -m tools core`), a list a new import must be added to. pypdfium2 lives in `pdf.pages`, pikepdf in `pdf.draft`
+  and `pdf.stripping`, torch and transformers in `inference`, pywebview in `interfaces.ui.window` and
+  `interfaces.ui.app`: import-linter's contracts forbid each to the whole package and name its owners in
+  `ignore_imports`, so a new module may not import it until it is named there.
+- The real model never runs in the gate: `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, and
+  `tests/support/fakes.py` reads pages by their background shade.
+- Tests run in a home of their own; `tests/support/stores.py` fails a test that opens a PDF outside the temporary
+  folders or lists a folder of the real home. Before a release, `scripts/smoke.py` runs every command with the real
+  model (docs/CONTRIBUTING.md, Releasing).
 - Generated: `src/ocrlayer/pdf/glyphless.ttf` is made by `python -m tools font --write`, and the icon
   (`interfaces/ui/static/icon.png`, `icon.ico`) and `docs/header.svg` by `python -m tools art --write`; never edit them.
 - Ruff rule COM812 is off: it conflicts with the formatter.

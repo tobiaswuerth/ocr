@@ -18,11 +18,17 @@ repos:
       - id: fix-byte-order-marker # Windows PowerShell 5.1 writes UTF-8 with one
       - id: detect-private-key
 
-  # Credentials, keys and tokens in any file.
+  # Credentials, keys and tokens: in what a commit adds, and in every commit, which is what the gate and CI scan.
   - repo: https://github.com/gitleaks/gitleaks
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
     hooks:
       - id: gitleaks
+      - id: gitleaks
+        alias: gitleaks-history
+        name: Detect hardcoded secrets in every commit
+        entry: gitleaks git --redact --verbose
+        pass_filenames: false
+        always_run: true
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
@@ -50,6 +56,12 @@ repos:
       - id: shape
         name: module and class size, immutable module values
         entry: python -m tools shape
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: core
+        name: the core imports only what does no I/O
+        entry: python -m tools core
         language: system
         pass_filenames: false
         always_run: true
@@ -85,9 +97,15 @@ repos:
         always_run: true
       - id: no-suppressions
         name: no inline suppression of a check (each needs the owner's approval first)
-        entry: '#\s*(noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no\s*cover)'
+        entry: '#\s*(noqa|type:\s*ignore|(based)?pyright:|ruff:|fmt:\s*(skip|off)|pragma:\s*no\s*(cover|branch)|nosec|pylint:|mypy:)'
         language: pygrep
-        types: [python]
+        types_or: [python, pyi]
+      - id: no-suppressions
+        alias: no-suppressions-web
+        name: no inline suppression of a check in the page and its style
+        entry: "(biome|prettier|eslint|stylelint)-(ignore|disable)"
+        language: pygrep
+        types_or: [html, css]
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: 17e12779811926f000bdfa1795f9e3735dd71ac3 # frozen: 0.26

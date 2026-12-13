@@ -14,8 +14,8 @@ from ocrlayer.inference.plan import (
     slots_for,
     worth_compiling,
 )
-from tests.engines import EVERY_TOKEN, layout
-from tests.fakes import machine
+from tests.support.engines import EVERY_TOKEN, layout
+from tests.support.fakes import machine
 
 BLANK = Image.new("RGB", (8, 8))
 

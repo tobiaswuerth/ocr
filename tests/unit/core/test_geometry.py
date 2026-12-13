@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from ocrlayer.core.blocks import Box
-from ocrlayer.core.geometry import Frame, Matrix
+from ocrlayer.core.geometry import Frame, Matrix, shown
 
 
 def apply(matrix: Matrix, x: float, y: float) -> tuple[float, float]:
@@ -30,8 +30,8 @@ def test_the_page_as_shown_maps_onto_its_user_space(
 ) -> None:
     frame = Frame(CROP, turns)
     assert (frame.width, frame.height) == size
-    for shown, user in corners.items():
-        assert apply(frame.to_user, *shown) == pytest.approx(user)
+    for place, user in corners.items():
+        assert apply(frame.to_user, *place) == pytest.approx(user)
 
 
 def test_a_box_is_measured_in_points_of_the_page_as_shown() -> None:
@@ -59,3 +59,8 @@ def test_a_point_comes_back_from_user_space_as_the_same_share_of_the_page(
 def test_turns_beyond_a_full_turn_wrap_around() -> None:
     assert Frame(CROP, 5) == Frame(CROP, 1)
     assert Frame(CROP, -1) == Frame(CROP, 3)
+
+
+def test_a_crop_box_outside_the_media_box_shows_nothing() -> None:
+    assert Frame(shown((700, 0, 800, 100), (0, 0, 612, 792)), 0).area == 0
+    assert Frame(shown((0, 800, 100, 900), (0, 0, 612, 792)), 0).area == 0

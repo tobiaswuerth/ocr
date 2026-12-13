@@ -9,7 +9,7 @@ from ocrlayer.app.events import Cancelled, Event, Finished, Loading, Started
 from ocrlayer.app.inbox import Inbox
 from ocrlayer.app.pipeline import Pipeline
 from ocrlayer.app.ports import Pages
-from tests.pdfs import scanned
+from tests.support.pdfs import scanned
 
 PATIENCE_SECONDS = 5.0
 ANSWER = "![text](100,100,500,120) Held text."

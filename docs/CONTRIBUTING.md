@@ -8,7 +8,7 @@ and its one required check, `gate`, passes only when all of them did.
 `main` takes changes only through pull requests, and only once `gate` has passed on a branch that is up to date
 with `main` (a ruleset in the repository's settings): what merges is what was tested.
 
-- `lint`: pre-commit on every file: ruff (every rule) and ruff format, prettier, Biome (every rule group) for the dashboard's page, gitleaks, codespell, actionlint, zizmor, validate-pyproject, the workflows' schemas; no inline suppression of a check; module and class size, immutable module values, dead code and duplicated functions (`tools/`); the generated font, icon and README header; import-linter's architecture contracts.
+- `lint`: pre-commit on every file: ruff (every rule) and ruff format, prettier, Biome (every rule group) for the dashboard's page, gitleaks over every commit, codespell, actionlint, zizmor, validate-pyproject, the workflows' schemas; no inline suppression of a check; module and class size, immutable module values, dead code (modules, methods and class attributes) and duplicated functions, the standard-library allowlist of the core (`tools/`); the generated font, icon and README header; import-linter's architecture contracts.
 - `types`: basedpyright in its strictest mode over code, tests and tools, for Linux, macOS and Windows at the oldest and newest Python.
 - `tests-3.12` to `tests-3.15`: every test in parallel, each with a time limit, warnings as errors, 100% line and branch coverage.
 - `lowest`: the tests with the lowest versions of the dependencies `pyproject.toml` allows.
@@ -18,8 +18,12 @@ with `main` (a ruleset in the repository's settings): what merges is what was te
 - `package`: builds the sources and the wheel, checks what they hold and `twine check`s them, installs the wheel into a clean environment and runs `ocr` there on a PDF, which must not load the model.
 
 Every scenario in `tests/scenarios` runs through the real entry points (`ocrlayer.interfaces.cli.main` and
-`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/tiny.py` builds a tiny LightOnOCR from scratch, which
+`ocrlayer.interfaces.ui.app.main`) with a fake model; `tests/support/tiny.py` builds a tiny LightOnOCR from scratch, which
 `tests/unit/inference` runs through the real transformers classes, so no test downloads anything.
+
+The tests' helpers live in `tests/support`. Tests run in a home of their own, and a guard (`tests/support/stores.py`)
+fails a test that opens a PDF outside the temporary folders or lists a folder of the real home: what ocr-layers reads
+there is someone's documents.
 
 Generated files are never edited by hand: `python -m tools font --write` makes the glyphless font, and
 `python -m tools art --write` draws the app icon (`icon.png`, `icon.ico`) and `docs/header.svg` from one set of
@@ -73,8 +77,11 @@ would have cost 5 s more than it saved; for a book of a few hundred pages it sav
 1. Once, on PyPI: add a trusted publisher for this repository, workflow `release.yml`, environment `pypi`.
 2. Run the property tests once more on fresh examples: `uv run pytest --hypothesis-profile=fresh`. The gate draws the
    same examples on every run; a failure here prints the blob that reproduces it, for a test of its own.
-3. Raise `version` in `pyproject.toml` and move the changelog's entries under a heading of exactly
+3. Run the smoke test, which tries every command with the real model: after a `gpu` session,
+   `.nox/gpu/Scripts/python scripts/smoke.py` on Windows (`.nox/gpu/bin/python` elsewhere) prints a line a check and
+   exits 1 if any failed.
+4. Raise `version` in `pyproject.toml` and move the changelog's entries under a heading of exactly
    `## [X.Y.Z] - YYYY-MM-DD`: the release takes its notes from that section and refuses a version without one.
-4. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
+5. Merge the pull request to `main`. When CI passes on that commit, `.github/workflows/release.yml` builds the sources and the wheel,
    publishes them to PyPI and makes a tagged GitHub release with the changelog's section as its notes.
    With a required reviewer on the `pypi` environment (Settings → Environments), the upload waits for their approval.

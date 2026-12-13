@@ -10,7 +10,7 @@
   --bad: rgb(217 63 63);
   --warn: rgb(150 90 0);
   --warn-soft: rgb(255 243 214);
-  --radius: 12px;
+  --radius: 10px;
   color-scheme: light dark;
 }
 
@@ -39,7 +39,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font:
-    14px/1.45 system-ui,
+    13px/1.4 system-ui,
     -apple-system,
     "Segoe UI",
     Roboto,
@@ -51,22 +51,22 @@ body {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px 6px;
+  padding: 12px 16px 8px;
 }
 
 h1 {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
 .logo {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
 }
 
 .side {
@@ -85,13 +85,13 @@ h1 {
 }
 
 select {
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 select:disabled {
@@ -99,12 +99,12 @@ select:disabled {
 }
 
 .gpu-hint {
-  margin: 4px 24px 0;
-  padding: 8px 12px;
-  border-radius: 8px;
+  margin: 0 16px 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .gpu-hint:empty {
@@ -112,28 +112,28 @@ select:disabled {
 }
 
 main {
-  padding: 8px 24px 24px;
+  padding: 0 16px 16px;
 }
 
 .drop {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   align-items: center;
-  padding: 26px 16px 20px;
+  padding: 10px 12px;
   border: 1.5px dashed var(--line);
   border-radius: var(--radius);
   background: var(--card);
-  text-align: center;
   transition:
     border-color 0.15s,
     background 0.15s,
-    box-shadow 0.15s,
-    transform 0.15s;
+    box-shadow 0.15s;
 }
 
 .icon {
-  width: 30px;
-  height: 30px;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.8;
@@ -141,47 +141,62 @@ main {
   stroke-linejoin: round;
 }
 
+.words {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
 .lead {
-  margin: 8px 0 2px;
-  font-size: 15px;
+  margin: 0;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .hint {
-  margin: 0 0 14px;
+  margin: 1px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 code {
   font-family: "Cascadia Code", Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 button {
-  padding: 6px 14px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
+  font-size: 12.5px;
   cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
 }
 
 button:hover {
   border-color: var(--accent);
 }
 
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 body.over .drop {
-  border: 1.5px solid var(--accent);
+  border-style: solid;
+  border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 4px var(--accent-soft);
-  transform: scale(1.01);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 body.over .drop * {
@@ -204,7 +219,7 @@ body.over .lead .ready {
 
 @keyframes nudge {
   50% {
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
 }
 

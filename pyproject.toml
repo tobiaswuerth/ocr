@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ocr-layers"
-version = "0.1.1"
+version = "0.2.0"
 description = "Local OCR for PDFs and whole books: adds a clean, searchable text layer (Markdown tables, LaTeX math, figure descriptions) that AI agents and RAG read well. Runs LightOnOCR on your own GPU or CPU, with a CLI and a drag-and-drop dashboard."
 readme = "README.md"
 license = "MIT"
@@ -93,14 +93,15 @@ dev = [
     "pytest-cov>=7.1",
     "pytest-timeout>=2.4",
     "pytest-xdist>=3.8",
-    "tokenizers>=0.23.1",  # builds the tiny model's vocabulary (tests/tiny.py)
+    "tokenizers>=0.23.1",  # builds the tiny model's vocabulary (tests/support/tiny.py)
 ]
 
 [tool.uv]
 default-groups = ["dev", "gate"]
 required-version = "==0.13.9"
-# Releases younger than a week are left out until they have been around that long: move the date on upgrading.
-exclude-newer = "2026-12-05T00:00:00Z"
+# Releases younger than a week are left out until they have been around that long: one found malicious is usually
+# pulled within days.
+exclude-newer = "7 days"
 
 [tool.uv.sources]
 # CPU builds keep CI and development lean; an install for a GPU takes the build its installer picks (README).
@@ -161,7 +162,7 @@ max-public-methods = 10
 max-complexity = 10
 
 [tool.basedpyright]
-include = ["src", "tests", "tools", "noxfile.py"]
+include = ["src", "tests", "tools", "scripts", "noxfile.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "all"
 
@@ -176,56 +177,40 @@ name = "Layers: interfaces over app over the adapters over the core"
 type = "layers"
 layers = ["ocrlayer.interfaces", "ocrlayer.app", "ocrlayer.pdf | ocrlayer.inference", "ocrlayer.core"]
 
-[[tool.importlinter.contracts]]
-name = "The core does no I/O and uses no library of an adapter"
-type = "forbidden"
-source_modules = ["ocrlayer.core"]
-forbidden_modules = ["pypdfium2", "pikepdf", "torch", "transformers", "PIL", "webview", "os", "io", "subprocess", "socket", "shutil", "tempfile"]
-
+# The libraries below are contained by allowlist: source_modules is the whole package, so a module added later is
+# refused until it is named here. The core's I/O is held to an allowlist of standard-library names by
+# tools/check_core.py.
 [[tool.importlinter.contracts]]
 name = "pypdfium2 is used by the page reader alone"
 type = "forbidden"
-source_modules = [
-    "ocrlayer.app",
-    "ocrlayer.core",
-    "ocrlayer.inference",
-    "ocrlayer.interfaces",
-    "ocrlayer.pdf.content",
-    "ocrlayer.pdf.draft",
-    "ocrlayer.pdf.stripping",
-]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["pypdfium2"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.pdf.pages -> pypdfium2"]
 
 [[tool.importlinter.contracts]]
 name = "pikepdf is used by the PDF writer alone"
 type = "forbidden"
-source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.inference", "ocrlayer.interfaces", "ocrlayer.pdf.content", "ocrlayer.pdf.pages"]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["pikepdf"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.pdf.draft -> pikepdf", "ocrlayer.pdf.stripping -> pikepdf"]
 
 [[tool.importlinter.contracts]]
 name = "torch and transformers are used by the inference adapter alone"
 type = "forbidden"
-source_modules = ["ocrlayer.app", "ocrlayer.core", "ocrlayer.pdf", "ocrlayer.interfaces"]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["torch", "transformers"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.inference.** -> torch", "ocrlayer.inference.** -> transformers"]
 
 [[tool.importlinter.contracts]]
 name = "pywebview is used by the dashboard's window alone"
 type = "forbidden"
-source_modules = [
-    "ocrlayer.app",
-    "ocrlayer.core",
-    "ocrlayer.pdf",
-    "ocrlayer.inference",
-    "ocrlayer.interfaces.cli",
-    "ocrlayer.interfaces.terminal",
-    "ocrlayer.interfaces.ui.board",
-    "ocrlayer.interfaces.ui.view",
-]
+source_modules = ["ocrlayer"]
 forbidden_modules = ["webview"]
 allow_indirect_imports = true
+ignore_imports = ["ocrlayer.interfaces.ui.window -> webview", "ocrlayer.interfaces.ui.app -> webview"]
 
 [[tool.importlinter.contracts]]
 name = "No import cycles between sibling modules"

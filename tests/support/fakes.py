@@ -29,7 +29,7 @@ class FakeReader:
     device: str = "fake"
     longest: int = 200
     reads: list[int] = field(default_factory=list[int])
-    compiles: bool = False
+    phases: tuple[Phase, ...] = ()
 
     def _answer(self, image: Image.Image) -> str:
         shade = shade_of(image)
@@ -37,9 +37,8 @@ class FakeReader:
         return self.answers[near[0]] if near else ""
 
     def read(self, pages: Pages, /) -> None:
-        if self.compiles:
-            pages.tell(Phase.COMPILING)
-            pages.tell(Phase.READING)
+        for phase in self.phases:
+            pages.tell(phase)
         count = 0
         while (taken := pages.take()) is not None:
             key, image = taken

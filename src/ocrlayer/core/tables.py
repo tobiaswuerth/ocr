@@ -10,6 +10,9 @@ ENDING = CELLS | frozenset({"tr", "table"})
 SPANS = ("colspan", "rowspan")
 BREAK = "<br>"
 SPACES = re.compile(r"[ \t\r\n]+")
+# A tag as the model writes one: a name, then attributes that each have a value.
+ATTRIBUTE = r"""\s+[A-Za-z_:][-A-Za-z0-9_:.]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)"""
+NO_TAG = re.compile(rf"<(?!/?[A-Za-z][A-Za-z0-9]*(?:{ATTRIBUTE})*\s*/?>)")
 ONE = "1"
 
 
@@ -28,6 +31,7 @@ class _Table:
     spans: tuple[tuple[str, str], ...] = ()
     nested: bool = False
     depth: int = 0
+    outside: list[str] = field(default_factory=list[str])
 
 
 @final
@@ -67,10 +71,13 @@ class _Reader(HTMLParser):
         if tag in ENDING:
             self._end_cell()
 
+    # Text outside every cell, a caption say, is shown before the table, as browsers show it.
     @override
     def handle_data(self, data: str) -> None:
         if self.table.text is not None:
             self.table.text.append(data)
+        else:
+            self.table.outside.append(data)
 
 
 def _markdown(rows: list[list[Cell]]) -> str:
@@ -92,19 +99,27 @@ def _html(rows: list[list[Cell]]) -> str:
     return "<table>" + "".join("<tr>" + "".join(map(cell, row)) + "</tr>" for row in rows) + "</table>"
 
 
-def _converted(found: re.Match[str]) -> str:
-    reader = _Reader()
-    reader.feed(found.group())
-    reader.close()
-    table = reader.table
-    if table.nested:
-        return found.group()
+def _table(table: _Table) -> str:
     rows = [row for row in table.rows if row]
     if not rows:
         return ""
-    if any(cell.spans for row in rows for cell in row):
-        return _html(rows)
-    return _markdown(rows)
+    before = SPACES.sub(" ", "".join(table.outside)).strip()
+    shown = _html(rows) if any(cell.spans for row in rows for cell in row) else _markdown(rows)
+    return f"{before}\n{shown}" if before else shown
+
+
+# A sign that opens no tag is text: HTMLParser would take "<y" in "x<y" for a tag and drop the rest of the cell.
+def _converted(found: re.Match[str]) -> str:
+    reader = _Reader()
+    reader.feed(NO_TAG.sub("&lt;", found.group()))
+    reader.close()
+    if reader.table.nested:
+        return found.group()
+    shown = _table(reader.table)
+    whole, start, end = found.string, found.start(), found.end()
+    before = "\n" if shown and start and whole[start - 1] != "\n" else ""
+    after = "\n" if shown and end < len(whole) and whole[end] != "\n" else ""
+    return f"{before}{shown}{after}"
 
 
 def tables_as_markdown(text: str) -> str:

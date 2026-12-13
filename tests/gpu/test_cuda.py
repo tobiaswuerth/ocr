@@ -11,8 +11,8 @@ from ocrlayer.inference.cuda import COMPILED, CUDA_BUDGET, FASTER, GRAPHED, flas
 from ocrlayer.inference.engine import EAGER, Runner
 from ocrlayer.inference.plan import slots_for
 from ocrlayer.inference.reader import LONGEST, MACHINE, loaded
-from tests.engines import PAGES, layout, read_together
-from tests.fakes import ListPages
+from tests.support.engines import PAGES, layout, read_together
+from tests.support.fakes import ListPages
 
 pytestmark = pytest.mark.gpu
 LINES = ("The river ran past the old stone garden.", "Every lantern by the bridge was lit at dusk.")

@@ -62,17 +62,19 @@ def _forms(resources: pikepdf.Object | None) -> Iterator[pikepdf.Stream]:
             yield each
 
 
+# A walk with a list, not recursion: a PDF may nest forms thousands deep.
 def _strip_forms(resources: pikepdf.Object | None, seen: set[tuple[int, int]]) -> bool:
-    dropped = False
-    for form in _forms(resources):
-        if form.objgen in seen:
-            continue
-        seen.add(form.objgen)
-        kept, changed = visible(pikepdf.parse_content_stream(form))
-        if changed:
-            form.write(pikepdf.unparse_content_stream(kept))
-            dropped = True
-        dropped = _strip_forms(form.get(Name.Resources), seen) or dropped
+    dropped, waiting = False, [resources]
+    while waiting:
+        for form in _forms(waiting.pop()):
+            if form.objgen in seen:
+                continue
+            seen.add(form.objgen)
+            kept, changed = visible(pikepdf.parse_content_stream(form))
+            if changed:
+                form.write(pikepdf.unparse_content_stream(kept))
+                dropped = True
+            waiting.append(form.get(Name.Resources))
     return dropped
 
 

@@ -75,7 +75,7 @@ def test_the_tool_prints_the_notes_or_refuses_without_printing_any(
     refused = capsys.readouterr()
     assert (refused.out, refused.err.startswith("error  CHANGELOG.md has no section")) == ("", True)
     assert (main(["prerelease", "2.0.0rc1"]), capsys.readouterr().out) == (0, "true\n")
-    assert main(["notes"]) == 2
+    assert main(["notes", "1.0.0", "2.0.0"]) == 2
     assert (main(["notes", "2.0.0rc1"], changelog), capsys.readouterr().out) == (0, notes(CHANGELOG, "2.0.0rc1"))
 
 
@@ -126,3 +126,11 @@ def test_the_marker_uv_build_leaves_is_no_release_file(tmp_path: Path, capsys: p
         _ = (tmp_path / name).write_bytes(b"")
     assert main(["files", str(tmp_path)]) == 0
     assert capsys.readouterr().err == ""
+
+
+def test_without_a_version_the_notes_are_those_of_the_project_version(tmp_path: Path) -> None:
+    version = project_version(read("pyproject.toml"))
+    assert main(["notes"]) == 0
+    other = tmp_path / "CHANGELOG.md"
+    _ = other.write_text("# Changelog\n\n## [0.0.1] - 2020-01-01\n\n- First.\n", encoding="utf-8")
+    assert main(["notes"], other) == (0 if version == "0.0.1" else 1)

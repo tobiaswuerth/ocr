@@ -5,9 +5,10 @@ from typing import Protocol, cast
 
 # Each check is imported only when it runs: the release jobs run the release checks on a bare Python, without the
 # libraries the other checks need.
-CHECKS = ("art", "dead", "font", "imports", "package", "release", "shape", "twins")
+CHECKS = ("art", "core", "dead", "font", "imports", "package", "release", "shape", "twins")
 MODULES = MappingProxyType(
     {
+        "core": "check_core",
         "dead": "check_dead",
         "imports": "check_imports",
         "package": "check_package",

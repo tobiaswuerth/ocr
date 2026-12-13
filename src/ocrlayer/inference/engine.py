@@ -12,6 +12,9 @@ from ocrlayer.inference.slots import Slots
 type Step = Callable[[], torch.Tensor]
 type Steps = Callable[[], None]
 
+SMALLEST_SIDE = 28
+PAPER = "white"
+
 
 @dataclass(frozen=True, slots=True)
 class Ends:
@@ -54,9 +57,19 @@ def chosen(parts: Parts, slots: Slots, embeds: torch.Tensor, positions: torch.Te
     return parts.net.lm_head(made.last_hidden_state[:, -1]).argmax(-1)
 
 
+def _padded(image: Image.Image) -> Image.Image:
+    # The model merges patches of 14 pixels two by two: a page needs two patches each way.
+    width, height = image.size
+    if min(width, height) >= SMALLEST_SIDE:
+        return image
+    canvas = Image.new(image.mode, (max(width, SMALLEST_SIDE), max(height, SMALLEST_SIDE)), PAPER)
+    canvas.paste(image)
+    return canvas
+
+
 @final
 class Engine:
-    __slots__ = ("_advance", "_ends", "_history", "_keys", "_made", "_parts", "_slots", "_tokens")
+    __slots__ = ("_advance", "_ends", "_history", "_keys", "_made", "_parts", "_runner", "_slots", "_tokens")
 
     def __init__(self, parts: Parts, slots: Slots, ends: Ends, runner: Runner) -> None:
         self._parts, self._slots, self._ends = parts, slots, ends
@@ -66,6 +79,7 @@ class Engine:
         self._keys: list[int | None] = [None] * count
         self._made: list[list[int]] = [[] for _ in range(count)]
         self._advance: Steps = self._captured(runner)
+        self._runner = runner
 
     @property
     def count(self) -> int:
@@ -93,18 +107,24 @@ class Engine:
                 self._history[:, column] = step()
 
         where, tokens = self._slots.where.clone(), self._tokens.clone()
-        with torch.inference_mode():
-            captured = runner.steps(steps)
-        _ = self._slots.where.copy_(where)
-        _ = self._tokens.copy_(tokens)
-        return captured
+        try:
+            with torch.inference_mode():
+                return runner.steps(steps)
+        finally:
+            _ = self._slots.where.copy_(where)
+            _ = self._tokens.copy_(tokens)
 
     def switch(self, runner: Runner) -> None:
         del self._advance  # with its CUDA graph and memory pool, before the next ones are captured
-        self._advance = self._captured(runner)
+        try:
+            self._advance = self._captured(runner)
+        except Exception:
+            self._advance = self._captured(self._runner)
+            raise
+        self._runner = runner
 
     def start(self, slot: int, key: int, image: Image.Image) -> None:
-        inputs = prompted(self._parts.processor, image)
+        inputs = prompted(self._parts.processor, _padded(image))
         with torch.inference_mode():
             embeds = embedded(self._parts, inputs)
             size = embeds.shape[1]

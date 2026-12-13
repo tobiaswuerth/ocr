@@ -79,6 +79,14 @@ def _font(pdf: pikepdf.Pdf) -> _Font:
     return _Font(pdf.make_indirect(font), to_unicode, to_glyphs)
 
 
+def _nesting(page: pikepdf.Page) -> tuple[int, int]:
+    depth = lowest = 0
+    for each in pikepdf.parse_content_stream(page, "q Q"):
+        depth += 1 if str(each.operator) == "q" else -1
+        lowest = min(lowest, depth)
+    return 1 - lowest, 1 - lowest + depth
+
+
 @final
 class Draft:
     __slots__ = ("_pdf", "reading")
@@ -119,8 +127,11 @@ class Draft:
         for index, each in sorted(drawn.items()):
             page = self._pdf.pages[index]
             name = page.add_resource(font.font, Name.Font, prefix=FONT_PREFIX)
-            page.contents_add(self._pdf.make_stream(b"q\n"), prepend=True)
-            page.contents_add(self._pdf.make_stream(b"Q\n" + layer(each.frame.to_user, each.lines, str(name), codes)))
+            # Wrapped deep enough that the page's own unclosed or extra q and Q leave the layer's state alone.
+            saves, restores = _nesting(page)
+            page.contents_add(self._pdf.make_stream(b"q\n" * saves), prepend=True)
+            drawn = layer(each.frame.to_user, each.lines, str(name), codes)
+            page.contents_add(self._pdf.make_stream(b"Q\n" * restores + drawn))
         font.to_unicode.write(to_unicode(codes))
         font.to_glyphs.write(GLYPH * (len(codes.used) + 1))
 

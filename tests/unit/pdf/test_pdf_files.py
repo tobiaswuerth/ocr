@@ -3,13 +3,14 @@ from pathlib import Path
 import pikepdf
 import pypdfium2 as pdfium
 import pytest
+from pikepdf import Array, Dictionary, Name
 
 from ocrlayer.core.blocks import Box
 from ocrlayer.core.errors import DocumentError
 from ocrlayer.core.layout import lines
 from ocrlayer.pdf.draft import NOTE_KEY, Draft, PageLayer
 from ocrlayer.pdf.pages import Pages
-from tests.pdfs import Sheet, pdf_of
+from tests.support.pdfs import Sheet, pdf_of
 
 
 def text_of(source: Path | bytes) -> list[list[str]]:
@@ -186,3 +187,60 @@ def test_pdfium_reads_the_layer_as_text_of_its_page(tmp_path: Path) -> None:
         assert document[0].get_textpage().get_text_range() == "Hello layer"
     finally:
         document.close()
+
+
+@pytest.mark.parametrize("crop", [(-100, -100, 712, 892), (612, 792, 0, 0), (612, 0, 0, 792)])
+def test_the_frame_is_the_part_of_the_page_a_viewer_shows(tmp_path: Path, crop: tuple[float, ...]) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(crop=(crop[0], crop[1], crop[2], crop[3]))])
+    with Pages.opened(source) as pages:
+        frame = pages.frame(0)
+        image = pages.render(0, 792)
+    assert frame.crop == (0, 0, 612, 792)
+    assert image.size == (612, 792)
+
+
+def test_a_frame_cropped_beyond_the_media_agrees_with_how_the_page_is_drawn(tmp_path: Path) -> None:
+    sheet = Sheet(crop=(-100, -100, 712, 892), raw=b"0 g 0 692 100 100 re f\n")
+    with Pages.opened(pdf_of(tmp_path / "a.pdf", [sheet])) as pages:
+        image = pages.render(0, 792).convert("L")
+        frame = pages.frame(0)
+    x, y = frame.share(50, 742)
+    assert image.getpixel((int(x * image.width), int(y * image.height))) == 0
+
+
+@pytest.mark.parametrize(
+    "raw", [b"q 0.5 0 0 0.5 0 0 cm q\n", b"Q Q 0.5 0 0 0.5 0 0 cm\n"], ids=["unclosed", "overclosed"]
+)
+def test_the_text_layer_ignores_a_page_that_leaves_its_graphics_state_changed(tmp_path: Path, raw: bytes) -> None:
+    target = written(tmp_path, Sheet(raw=raw), "Placed", Box(0.1, 0.1, 0.5, 0.2))
+    with Pages.opened(target) as pages:
+        glyphs = pages.page(0).glyphs
+    assert "".join(glyph.char for glyph in glyphs) == "Placed"
+    assert all(0.1 <= glyph.x <= 0.5 and 0.1 <= glyph.y <= 0.2 for glyph in glyphs)
+
+
+def test_invisible_text_deep_in_a_chain_of_forms_is_removed(tmp_path: Path) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(text=((72, 700, "Seen"),))])
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        shape = {"Type": Name.XObject, "Subtype": Name.Form, "BBox": Array([0, 0, 612, 792])}
+        form = pdf.make_stream(b"BT 3 Tr /F 12 Tf 72 600 Td (Old OCR) Tj ET", **shape)
+        for _ in range(3000):
+            form = pdf.make_stream(b"/F Do", Resources=Dictionary(XObject=Dictionary(F=form)), **shape)
+        pdf.pages[0].obj.Resources = Dictionary(XObject=Dictionary(Deep=form))
+        pdf.pages[0].contents_add(pdf.make_stream(b"/Deep Do"))
+        pdf.save(source)
+    with Draft.opened(source) as draft:
+        assert draft.reading is not None
+
+
+def test_invisible_text_in_a_form_that_contains_itself_is_removed(tmp_path: Path) -> None:
+    source = pdf_of(tmp_path / "a.pdf", [Sheet(text=((72, 700, "Seen"),))])
+    with pikepdf.open(source, allow_overwriting_input=True) as pdf:
+        shape = {"Type": Name.XObject, "Subtype": Name.Form, "BBox": Array([0, 0, 612, 792])}
+        form = pdf.make_indirect(pdf.make_stream(b"BT 3 Tr /F 12 Tf 72 600 Td (Old OCR) Tj ET", **shape))
+        form.Resources = Dictionary(XObject=Dictionary(Self=form))
+        pdf.pages[0].obj.Resources = Dictionary(XObject=Dictionary(Loop=form))
+        pdf.pages[0].contents_add(pdf.make_stream(b"/Loop Do"))
+        pdf.save(source)
+    with Draft.opened(source) as draft:
+        assert draft.reading is not None

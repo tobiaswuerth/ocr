@@ -17,12 +17,15 @@ from ocrlayer.app.events import (
     Submitted,
     Written,
 )
-from ocrlayer.interfaces.ui.view import MOST_ROWS, devices_html, left, runs_html
-from tests.ui import board_after
+from ocrlayer.interfaces.ui.view import LOOKING, MOST_ROWS, NO_PDFS, devices_html, left, runs_html
+from tests.support.ui import board_after
 
 SHELF = Path("/shelf")
 BOOK, NOTES, SLIDES = SHELF / "book.pdf", SHELF / "notes.pdf", SHELF / "slides.pdf"
 OPENED = (Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 10, 8))
+SHELVED = (Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 10, 8))
+READ_TWO = (Loading("m"), Loaded("m", "cuda", 4, 1.0), PageRead(1, BOOK, 2))
+CANCEL = '<button class="cancel" type="button" data-cancel="1">Cancel</button>'
 
 
 def html(*events: Event, times: tuple[float, ...] = ()) -> str:
@@ -30,10 +33,15 @@ def html(*events: Event, times: tuple[float, ...] = ()) -> str:
     return runs_html(board_after(*events, clock=lambda: next(ticks)).snapshot())
 
 
-def row(path: Path, classes: str, pill: str, detail: str, bar: str = "") -> str:
+def pill(status: str, said: str = "") -> str:
+    return f'<span class="pill {status}">{said or status}</span>'
+
+
+def row(path: Path, status: str, detail: str, said: str = "", inner: str = "") -> str:
     return (
-        f'<li class="{classes}" title="{escape(str(path))}"><span class="name">{escape(path.name)}</span>'
-        f'<span class="pill">{pill}</span><span class="detail">{escape(detail)}</span>{bar}</li>'
+        f'<li class="file {status}" title="{escape(str(path))}">'
+        f'<span class="name">{escape(path.name)}</span><span class="detail">{escape(detail)}</span>'
+        f"{pill(status, said)}{inner}</li>"
     )
 
 
@@ -44,30 +52,49 @@ def bar(width: str, *, waiting: bool = False) -> str:
     )
 
 
-def test_a_file_waiting_for_the_model_says_so_over_striped_bars() -> None:
-    shown = html(*OPENED, Loading("m"))
-    assert (
-        row(
-            BOOK,
-            "file reading waiting",
-            "loading model",
-            "0 of 8 pages read · 2 with text already",
-            bar("0.0", waiting=True),
-        )
-        in shown
+def single(status: str, count: str, end: str, *, state: str = "active") -> str:
+    return (
+        f'<section class="run {state} single {status}"><header><h2 title="{escape(str(BOOK))}">book.pdf</h2>'
+        f'<span class="count">{escape(count)}</span>{end}</section>'
     )
-    assert f"</header>{bar('0.0', waiting=True)}<ul>" in shown
 
 
-def test_a_file_being_read_shows_its_share_of_pages() -> None:
-    shown = html(*OPENED, Loading("m"), Loaded("m", "cuda", 4, 1.0), PageRead(1, BOOK, 2), times=(0.0,))
-    assert row(BOOK, "file reading", "reading", "2 of 8 pages read · 2 with text already", bar("25.0")) in shown
+def test_a_run_of_one_file_is_one_line_with_one_bar() -> None:
+    shown = html(*OPENED, *READ_TWO, times=(0.0,))
+    count = "2/8 pages read · 2 with text already"
+    assert shown == single("reading", count, f"{pill('reading')}{CANCEL}</header>{bar('25.0')}")
+
+
+def test_a_file_waiting_for_the_model_says_so_over_a_striped_bar() -> None:
+    shown = html(*OPENED, Loading("m"))
+    assert 'class="run active single reading waiting"' in shown
+    assert f"{pill('reading waiting', 'loading model')}{CANCEL}</header>" in shown
+    assert shown.endswith(f"</header>{bar('0.0', waiting=True)}</section>")
+
+
+def test_a_finished_run_of_one_file_names_its_output_without_bar_or_cancel() -> None:
+    shown = html(Submitted(1, (BOOK,)), Found(1, BOOK), Written(1, BOOK, SHELF / "book_OCR.pdf", 1.0), Finished(1))
+    assert shown == single("done", "→ book_OCR.pdf", f"{pill('done')}</header>", state="finished")
+
+
+def test_in_a_run_of_many_files_each_is_one_line_and_the_one_read_fills_its_line() -> None:
+    shown = html(*SHELVED, *READ_TWO, times=(0.0,))
+    detail = "2/8 pages read · 2 with text already"
+    assert row(BOOK, "reading", detail, inner=bar("25.0")) in shown
+    assert row(NOTES, "queued", "") in shown
     assert f"</header>{bar('25.0')}<ul>" in shown
 
 
+def test_a_file_of_many_waiting_for_the_model_says_so() -> None:
+    shown = html(*SHELVED, Loading("m"))
+    detail = "0/8 pages read · 2 with text already"
+    assert row(BOOK, "reading waiting", detail, "loading model", bar("0.0", waiting=True)) in shown
+    assert f"</header>{bar('0.0', waiting=True)}<ul>" in shown
+
+
 def test_a_file_read_before_any_model_event_reads_plainly() -> None:
-    shown = html(Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 8, 8))
-    assert row(BOOK, "file reading", "reading", "0 of 8 pages read", bar("0.0")) in shown
+    shown = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), Started(1, BOOK, 8, 8))
+    assert row(BOOK, "reading", "0/8 pages read", inner=bar("0.0")) in shown
 
 
 def test_each_ended_or_waiting_state_has_its_own_words() -> None:
@@ -83,33 +110,38 @@ def test_each_ended_or_waiting_state_has_its_own_words() -> None:
         Cancelled(1, paths[5]),
         times=(0.0,),
     )
-    assert row(paths[0], "file queued", "queued", "waiting") in shown
-    assert row(paths[1], "file writing", "writing", "writing", bar("100.0")) in shown
-    assert row(paths[2], "file done", "done", "→ done_OCR.pdf") in shown
-    assert row(paths[3], "file skipped", "skipped", "has an OCR output already") in shown
-    assert row(paths[4], "file failed", "failed", "is encrypted") in shown
-    assert row(paths[5], "file cancelled", "cancelled", "left as it was") in shown
+    assert row(paths[0], "queued", "") in shown
+    assert row(paths[1], "writing", "→ writing_OCR.pdf", inner=bar("100.0")) in shown
+    assert row(paths[2], "done", "→ done_OCR.pdf") in shown
+    assert row(paths[3], "skipped", "has an OCR output already") in shown
+    assert row(paths[4], "failed", "is encrypted") in shown
+    assert row(paths[5], "cancelled", "left as it was") in shown
     assert "</li><li" in shown
 
 
-def test_an_active_run_offers_cancel_and_counts_its_files_and_pages() -> None:
-    header = (
-        '<section class="run active"><header><h2>book.pdf</h2>'
-        '<button class="cancel" type="button" data-cancel="1">Cancel</button>'
-        '<span class="count">0 of 1 files · 0 of 8 pages</span></header>'
-    )
-    assert html(*OPENED).startswith(header)
+def test_an_active_run_of_many_files_counts_its_files_and_pages_and_offers_cancel() -> None:
+    counted = '<span class="count">0/2 files · 0/8 pages</span>'
+    assert html(*SHELVED).startswith(f'<section class="run active"><header><h2>shelf</h2>{counted}{CANCEL}</header>')
 
 
-def test_a_finished_run_shows_no_bar_and_no_cancel() -> None:
-    shown = html(Submitted(1, (BOOK,)), Found(1, BOOK), Written(1, BOOK, SHELF / "book_OCR.pdf", 1.0), Finished(1))
+def test_a_finished_run_of_many_files_shows_no_bar_and_no_cancel() -> None:
+    written = (Written(1, path, path.with_stem(f"{path.stem}_OCR"), 1.0) for path in (BOOK, NOTES))
+    shown = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES), *written, Finished(1))
     assert shown.startswith(
-        '<section class="run finished"><header><h2>book.pdf</h2><span class="count">1 of 1 files</span></header><ul>'
+        '<section class="run finished"><header><h2>shelf</h2><span class="count">2/2 files</span></header><ul>'
     )
 
 
-def test_a_run_whose_files_are_not_found_yet_shows_an_empty_bar() -> None:
-    assert html(Submitted(1, (BOOK,))).endswith(f"</header>{bar('0.0')}<ul></ul></section>")
+def test_a_run_says_while_it_looks_for_pdfs_and_when_it_found_none() -> None:
+    looking, none = html(Submitted(1, (SHELF,))), html(Submitted(1, (SHELF,)), Finished(1))
+    assert looking.endswith(f'<span class="count">{LOOKING}</span>{CANCEL}</header></section>')
+    assert none.endswith(f'<span class="count">{NO_PDFS}</span></header></section>')
+
+
+def test_a_folder_of_one_pdf_still_names_the_folder_and_its_file() -> None:
+    shown = html(Submitted(1, (SHELF,)), Found(1, BOOK))
+    assert shown.startswith('<section class="run active"><header><h2>shelf</h2>')
+    assert row(BOOK, "queued", "") in shown
 
 
 def test_runs_follow_one_another_and_a_full_page_of_rows_needs_no_more_line() -> None:
@@ -146,11 +178,11 @@ def test_a_device_without_a_friendly_name_shows_its_own() -> None:
     assert devices_html(("xpu",)) == '<option value="xpu" selected>xpu</option>'
 
 
-def test_a_run_waiting_for_the_model_stripes_its_bar_before_any_page_is_counted() -> None:
-    found = html(Submitted(1, (BOOK,)), Found(1, BOOK), Loading("m"))
-    nothing_yet = html(Submitted(1, (BOOK,)), Loading("m"))
-    assert f"</header>{bar('0.0', waiting=True)}<ul>" in found
-    assert f"</header>{bar('0.0', waiting=True)}<ul></ul>" in nothing_yet
+def test_a_run_whose_files_all_wait_their_turn_shows_no_bar_even_while_the_model_loads() -> None:
+    queued = html(Submitted(1, (BOOK,)), Found(1, BOOK), Loading("m"))
+    many = html(Submitted(1, (SHELF,)), Found(1, BOOK), Found(1, NOTES))
+    assert queued.endswith(f"{pill('queued')}{CANCEL}</header></section>")
+    assert f"{CANCEL}</header><ul>" in many
 
 
 @pytest.mark.parametrize(

@@ -11,13 +11,14 @@ QUEUED = "is queued already"
 
 @final
 class Intake:
-    __slots__ = ("_files", "_left", "_notify", "_queued")
+    __slots__ = ("_files", "_keys", "_left", "_notify", "_queued")
 
     def __init__(self, notify: Callable[[Event], None]) -> None:
         self._notify = notify
         self._files: deque[tuple[int, Path]] = deque()
         self._left: dict[int, int] = {}
         self._queued: set[Path] = set()
+        self._keys: dict[Path, Path] = {}
 
     @property
     def pending(self) -> bool:
@@ -27,10 +28,11 @@ class Intake:
         self._notify(Submitted(run, paths))
         self._left[run] = 0
         for found in discovered(paths):
-            if isinstance(found, Candidate) and found.path in self._queued:
+            if isinstance(found, Candidate) and found.key in self._queued:
                 self._notify(Skipped(run, found.path, QUEUED))
             elif isinstance(found, Candidate):
-                self._queued.add(found.path)
+                self._queued.add(found.key)
+                self._keys[found.path] = found.key
                 self._files.append((run, found.path))
                 self._left[run] += 1
                 self._notify(Found(run, found.path))
@@ -44,7 +46,7 @@ class Intake:
         return self._files.popleft()
 
     def finish(self, run: int, source: Path) -> None:
-        self._queued.discard(source)
+        self._queued.discard(self._keys.pop(source))
         self._left[run] -= 1
         self._settled(run)
 
