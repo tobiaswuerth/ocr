@@ -87,6 +87,7 @@ def main(
     finally:
         stopped.set()
         pipeline.stop()
-        pipeline.close()
+    # The process ends at once: closing the open documents from this thread could pull them away from under the
+    # pipeline's thread and frees nothing the end of the process does not.
     process.quit(0)
     return 0
