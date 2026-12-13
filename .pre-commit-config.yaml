@@ -59,6 +59,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: core
+        name: the core imports only what does no I/O
+        entry: python -m tools core
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: dead
         name: every name of the package reached from an entry point
         entry: python -m tools dead
@@ -91,7 +97,7 @@ repos:
         always_run: true
       - id: no-suppressions
         name: no inline suppression of a check (each needs the owner's approval first)
-        entry: '#\s*(noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no\s*cover)'
+        entry: '#\s*(noqa|type:\s*ignore|(based)?pyright:|ruff:|fmt:\s*(skip|off)|pragma:\s*no\s*(cover|branch)|nosec|pylint:|mypy:)'
         language: pygrep
         types: [python]
 
