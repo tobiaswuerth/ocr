@@ -65,19 +65,6 @@ h2 {
   color: var(--bad);
 }
 
-.cancel {
-  padding: 1px 8px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.cancel:hover {
-  border-color: var(--bad);
-  color: var(--bad);
-}
-
 .pill {
   flex-shrink: 0;
   padding: 0 7px;
@@ -132,6 +119,22 @@ h2 {
   background: repeating-linear-gradient(-45deg, var(--accent-soft) 0 6px, var(--line) 6px 12px);
   background-size: 17px 100%;
   animation: stripes 0.8s linear infinite;
+}
+
+.bar.busy {
+  background: linear-gradient(90deg, var(--line) 35%, var(--accent) 50%, var(--line) 65%);
+  background-size: 300% 100%;
+  animation: sweep 1.4s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
 }
 
 @keyframes stripes {
@@ -202,12 +205,21 @@ ul {
   margin: 0;
   border-radius: inherit;
   z-index: -1;
-  background: transparent;
-  animation: none;
+  background-color: transparent;
 }
 
 .file .bar span {
   background: var(--accent-soft);
+}
+
+.file .bar.busy {
+  background: linear-gradient(90deg, transparent 35%, var(--accent-soft) 50%, transparent 65%);
+  background-size: 300% 100%;
+}
+
+.file .bar.waiting {
+  background: transparent;
+  animation: none;
 }
 
 .file .pill.reading,
@@ -223,6 +235,7 @@ ul {
 
 @media (prefers-reduced-motion: reduce) {
   .bar.waiting,
+  .bar.busy,
   .pill.waiting {
     animation: none;
   }

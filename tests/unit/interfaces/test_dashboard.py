@@ -17,8 +17,9 @@ from ocrlayer.app.events import (
 )
 from ocrlayer.app.inbox import Cancel, Inbox, Submit, Use
 from ocrlayer.core.settings import Devices
+from ocrlayer.inference.reader import LONGEST, MODEL, loaded
 from ocrlayer.interfaces.ui import window
-from ocrlayer.interfaces.ui.app import PAGE
+from ocrlayer.interfaces.ui.app import PAGE, imported
 from ocrlayer.interfaces.ui.board import Board
 from ocrlayer.interfaces.ui.view import EMPTY, MOST_ROWS, runs_html
 from ocrlayer.interfaces.ui.window import OVER, PDF_FILES, Dashboard, dropped
@@ -63,7 +64,9 @@ CHOICE = Devices(("cuda", "cpu"))
 
 def dashboard(surface: FakeSurface, stopped: threading.Event | None = None, devices: Devices = CHOICE) -> Inbox:
     inbox = Inbox()
-    Dashboard(surface, Board(), inbox, stopped or threading.Event(), devices).bind()
+    shown = Dashboard(surface, Board(), inbox, stopped or threading.Event())
+    shown.bind()
+    shown.offer(devices)
     return inbox
 
 
@@ -110,7 +113,7 @@ def test_a_page_without_buttons_still_takes_drops() -> None:
 
 def test_the_page_is_redrawn_only_when_something_changed() -> None:
     surface, board = FakeSurface(), Board()
-    shown = Dashboard(surface, board, Inbox(), threading.Event(), CHOICE)
+    shown = Dashboard(surface, board, Inbox(), threading.Event())
     shown.refresh()
     shown.refresh()
     board(Loading("m"))
@@ -122,9 +125,8 @@ def test_the_page_is_redrawn_only_when_something_changed() -> None:
 def test_the_dashboard_runs_until_stopped() -> None:
     surface, stopped = FakeSurface(), threading.Event()
     stopped.set()
-    Dashboard(surface, Board(), Inbox(), stopped, CHOICE).run()
-    assert "drop" in surface.dom.document.handlers
-    assert len(surface.scripts) == 1
+    Dashboard(surface, Board(), Inbox(), stopped).run()
+    assert surface.scripts == []
 
 
 def test_a_queued_file_shows_no_bar_and_no_page_count() -> None:
@@ -191,7 +193,7 @@ def test_the_device_list_offers_what_pytorch_can_use_fastest_first() -> None:
 
 def test_the_device_list_is_locked_while_a_run_is_active() -> None:
     surface, board = FakeSurface(), Board()
-    shown = Dashboard(surface, board, Inbox(), threading.Event(), CHOICE)
+    shown = Dashboard(surface, board, Inbox(), threading.Event())
     board(Submitted(1, (BOOK,)))
     shown.refresh()
     assert surface.scripts[-1].endswith(" busy")
@@ -257,3 +259,77 @@ def test_the_status_is_read_out_and_the_bars_say_how_far_they_are() -> None:
 def test_a_title_of_as_many_paths_as_are_shown_needs_no_more() -> None:
     paths = (SHELF / "a.pdf", SHELF / "b.pdf", SHELF / "c.pdf")
     assert "<h2>a.pdf, b.pdf, c.pdf</h2>" in runs_html(board_after(Submitted(1, paths)).snapshot())
+
+
+def test_the_page_says_it_is_starting_until_the_model_s_libraries_are_ready() -> None:
+    page = PAGE.read_text(encoding="utf-8")
+    assert '<body data-state="starting">' in page
+    assert '<span id="status" class="status" aria-live="polite">Starting…</span>' in page
+    assert re.search(r'<select\s+id="device"[^>]*\sdisabled', page)
+
+
+def test_the_model_s_parts_are_imported_by_name_behind_the_window() -> None:
+    parts = imported()
+    assert (parts.name, parts.longest, parts.load) == (MODEL, LONGEST, loaded)
+    assert parts.devices.usable[-1] == "cpu"
+
+
+def clicked(attributes: dict[str, str]) -> dict[str, object]:
+    return {"target": {"attributes": attributes}}
+
+
+def test_a_group_folds_and_unfolds_at_a_click() -> None:
+    surface, board, inbox = FakeSurface(), board_after(Submitted(1, (SHELF,)), Found(1, BOOK)), Inbox()
+    shown = Dashboard(surface, board, inbox, threading.Event())
+    shown.bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-collapse": "1"}))
+    runs.fire("click", clicked({"data-collapse": "1"}))
+    shown.refresh()
+    folded, drawn = surface.scripts[-1], len(surface.scripts)
+    shown.refresh()
+    assert len(surface.scripts) == drawn
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    assert ('class="file ' in folded, 'class="file ' in surface.scripts[-1]) == (False, True)
+
+
+def test_removing_a_run_still_going_cancels_it_and_clearing_takes_the_rest() -> None:
+    events = (Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Finished(2), Submitted(3, (BOOK,)))
+    surface, board, inbox = FakeSurface(), board_after(*events), Inbox()
+    Dashboard(surface, board, inbox, threading.Event()).bind()
+    runs = surface.dom.elements["#runs"]
+    odd_ones = ({"data-clear": "some"}, {"data-remove": "all"}, {"data-cancel": "x"}, {"data-remove": "-1"})
+    for odd in (*odd_ones, {"data-remove": "9" * 5000}, {"data-remove": "\u0663"}, {"data-cancel": "\uff11"}):
+        runs.fire("click", clicked(odd))
+    assert [run.number for run in board.snapshot().runs] == [3, 2, 1]
+    runs.fire("click", clicked({"data-remove": "1"}))
+    runs.fire("click", clicked({"data-clear": "done"}))
+    assert [run.number for run in board.snapshot().runs] == [3]
+    runs.fire("click", clicked({"data-clear": "all"}))
+    assert board.snapshot().runs == ()
+    assert [inbox.take(0) for _ in range(3)] == [Cancel(1), Cancel(3), None]
+
+
+def test_a_press_acts_and_the_click_ending_it_acts_not_again_on_the_button_drawn_since() -> None:
+    surface, board = FakeSurface(), board_after(Submitted(1, (SHELF,)), Found(1, BOOK))
+    shown = Dashboard(surface, board, Inbox(), threading.Event())
+    shown.bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-collapse": "1"}))
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    folded = surface.scripts[-1]
+    runs.fire("click", clicked({"data-expand": "1"}))
+    shown.refresh()
+    assert ('class="file ' in folded, 'class="file ' in surface.scripts[-1]) == (False, True)
+
+
+def test_a_press_released_elsewhere_lets_the_next_click_on_another_button_act() -> None:
+    events = (Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Found(2, BOOK))
+    surface, inbox = FakeSurface(), Inbox()
+    Dashboard(surface, board_after(*events), inbox, threading.Event()).bind()
+    runs = surface.dom.elements["#runs"]
+    runs.fire("pointerdown", clicked({"data-cancel": "1"}))
+    runs.fire("click", clicked({"data-cancel": "2"}))
+    assert [inbox.take(0) for _ in range(3)] == [Cancel(1), Cancel(2), None]

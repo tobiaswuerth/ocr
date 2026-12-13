@@ -9,13 +9,15 @@ from ocrlayer.app.events import (
     Loading,
     PageRead,
     Phased,
+    Released,
     Skipped,
     Started,
     Submitted,
+    Underway,
     Written,
 )
 from ocrlayer.core.phases import Phase
-from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, UNCOMPILED, Board, Status
+from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, UNCOMPILED, UNLOADED, Board, Status
 from ocrlayer.interfaces.ui.view import runs_html
 from tests.support.ui import board_after
 
@@ -85,6 +87,7 @@ def test_files_waiting_for_the_model_say_whether_it_loads_or_compiles() -> None:
     board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Started(1, BOOK, 4, 4), Loading("m"))
     assert ">loading model<" in runs_html(board.snapshot())
     board(Loaded("m", "cuda", 8, 1.0))
+    board(Underway(1, BOOK, 4))
     assert ">reading<" in runs_html(board.snapshot())
     board(Phased(Phase.COMPILING))
     snapshot = board.snapshot()
@@ -133,3 +136,31 @@ def test_a_compile_that_failed_is_noted_and_the_files_read_on() -> None:
     snapshot = board.snapshot()
     assert snapshot.status == f"m on cuda · {UNCOMPILED}"
     assert snapshot.phase == Phase.READING
+
+
+def test_removed_runs_leave_the_board_their_later_events_ignored_and_those_still_going_are_named() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Found(1, BOOK), Submitted(2, (BOOK,)), Finished(2))
+    version = board.version
+    assert board.remove(lambda _: True) == [1]
+    assert board.version > version
+    for event in (Found(1, BOOK), Cancelled(1, BOOK), Finished(1)):
+        board(event)
+    assert board.snapshot().runs == ()
+
+
+def test_removing_the_finished_runs_keeps_those_still_going() -> None:
+    board = board_after(Submitted(1, (BOOK,)), Submitted(2, (BOOK,)), Finished(2))
+    assert board.remove(lambda run: run.finished) == []
+    assert [run.number for run in board.snapshot().runs] == [1]
+
+
+def test_events_of_a_run_the_board_never_held_are_ignored() -> None:
+    board = board_after(Found(9, BOOK), PageRead(9, BOOK, 1), Finished(9))
+    assert board.snapshot().runs == ()
+
+
+def test_a_model_let_go_while_idle_is_said_until_the_next_one_loads() -> None:
+    board = board_after(Loading("m"), Loaded("m", "cuda", 4, 1.0), Released("m"))
+    assert board.snapshot().status == UNLOADED
+    board(Loading("m"))
+    assert board.snapshot().status == "Loading m…"

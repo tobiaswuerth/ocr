@@ -305,3 +305,11 @@ def test_a_member_used_by_a_member_that_is_used_is_used() -> None:
 
 def test_this_repository_has_no_dead_member() -> None:
     assert check_dead.main([]) == 0
+
+
+def test_a_definition_named_by_its_dotted_path_in_a_string_is_used() -> None:
+    sources = {
+        "src/ocrlayer/__main__.py": 'import importlib\n\nPARTS = "ocrlayer.heavy.parts"\nprint(importlib, PARTS)\n',
+        "src/ocrlayer/heavy.py": "def parts() -> None: ...\n\n\ndef unused() -> None: ...\n",
+    }
+    assert unused(sources) == ["unused"]

@@ -87,6 +87,11 @@ def _nesting(page: pikepdf.Page) -> tuple[int, int]:
     return 1 - lowest, 1 - lowest + depth
 
 
+def _unnamed(error: pikepdf.PdfError, source: Path) -> str:
+    """QPDF's message without the file's path, which the file's own line names already."""
+    return str(error).removeprefix(str(source)).lstrip(": ")
+
+
 @final
 class Draft:
     __slots__ = ("_pdf", "reading")
@@ -101,7 +106,7 @@ class Draft:
         except pikepdf.PasswordError as refused:
             raise DocumentError(ENCRYPTED) from refused
         except pikepdf.PdfError as damaged:
-            raise DocumentError(DAMAGED.format(damaged)) from damaged
+            raise DocumentError(DAMAGED.format(_unnamed(damaged, source))) from damaged
         except OSError as unreadable:
             raise DocumentError(UNREADABLE.format(unreadable.strerror or unreadable)) from unreadable
         if pdf.is_encrypted:

@@ -1,0 +1,66 @@
+.tools {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.clear {
+  padding: 2px 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clear:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.clear:hover:enabled {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.cancel {
+  padding: 1px 8px;
+  border-color: var(--bad);
+  background: transparent;
+  color: var(--bad);
+  font-size: 12px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.cancel:hover {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--card);
+}
+
+.toggle,
+.remove {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.toggle:hover {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.remove {
+  font-size: 15px;
+}
+
+.remove:hover {
+  border-color: var(--bad);
+  color: var(--bad);
+}

@@ -1,11 +1,11 @@
 import itertools
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import final
 
 from ocrlayer.app.discovery import HAS_OUTPUT, has_output
-from ocrlayer.app.events import Cancelled, Event, Failed, PageRead, Skipped, Started, Written
+from ocrlayer.app.events import Cancelled, Event, Failed, PageRead, Skipped, Started, Underway, Written
 from ocrlayer.app.jobs import Job
 from ocrlayer.app.work import Work
 from ocrlayer.core.errors import DocumentError
@@ -16,7 +16,7 @@ MOST_OPEN = 3
 
 @final
 class Desk:
-    __slots__ = ("_finished", "_jobs", "_note", "_notify", "_numbers")
+    __slots__ = ("_finished", "_jobs", "_note", "_notify", "_numbers", "_told")
 
     def __init__(
         self,
@@ -26,6 +26,7 @@ class Desk:
     ) -> None:
         self._notify, self._note, self._finished = notify, note, finished
         self._jobs: dict[int, Job] = {}
+        self._told: dict[int, int] = {}
         self._numbers = itertools.count()
 
     @property
@@ -58,14 +59,19 @@ class Desk:
         index, image = self._jobs[key].render_next(longest)
         return Work(key, index, image, order)
 
-    def record(self, key: int, index: int, text: str) -> None:
-        job = self._jobs.get(key)
-        if job is None:
-            return
-        job.texts[index] = text
-        self._notify(PageRead(job.run, job.source, len(job.texts)))
-        if job.complete:
-            self._finish(key)
+    def landed(self, pages: Iterable[tuple[Work, str]], underway: Mapping[int, int]) -> None:
+        for work, text in pages:
+            job = self._jobs.get(work.job)
+            if job is not None:
+                job.texts[work.index] = text
+                self._notify(PageRead(job.run, job.source, len(job.texts)))
+                if job.complete:
+                    self._finish(work.job)
+        for key, job in self._jobs.items():
+            held = underway.get(key, 0)
+            if self._told.get(key, 0) != held:
+                self._told[key] = held
+                self._notify(Underway(job.run, job.source, held))
 
     def stop(self, run: int | None, problem: str | None) -> frozenset[int]:
         keys = frozenset(key for key, job in self._jobs.items() if run is None or job.run == run)
@@ -89,6 +95,7 @@ class Desk:
 
     def _ended(self, key: int, problem: str | None, *, cancelled: bool = False) -> None:
         job = self._jobs.pop(key)
+        _ = self._told.pop(key, None)
         job.close()
         if cancelled:
             self._notify(Cancelled(job.run, job.source))

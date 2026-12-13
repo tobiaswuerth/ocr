@@ -1,6 +1,9 @@
 import itertools
+import math
 import threading
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import final
 
 from ocrlayer import PRODUCT, __version__
@@ -16,10 +19,19 @@ from ocrlayer.core.errors import ReaderError
 WAIT_SECONDS = 0.1
 
 
+@dataclass(slots=True)
+class _Idle:
+    since: float | None = None
+    released: bool = False
+
+
 @final
 class Pipeline:
     __slots__ = (
+        "_clock",
         "_desk",
+        "_idle",
+        "_idle_after",
         "_inbox",
         "_intake",
         "_notify",
@@ -30,7 +42,14 @@ class Pipeline:
         "_wanted",
     )
 
-    def __init__(self, reader: Switching, notify: Callable[[Event], None], inbox: Inbox) -> None:
+    def __init__(
+        self,
+        reader: Switching,
+        notify: Callable[[Event], None],
+        inbox: Inbox,
+        idle_after: float = math.inf,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
         outlook = Outlook()
 
         def told(event: Event) -> None:
@@ -44,20 +63,34 @@ class Pipeline:
         self._orders = itertools.count()
         self._stopped = threading.Event()
         self._wanted: str | None = None
+        # Since when the pipeline has had nothing to do, and whether the reader has let its model go since.
+        self._idle_after, self._clock, self._idle = idle_after, clock, _Idle()
 
     def stop(self) -> None:
         self._stopped.set()
 
     def run(self, *, until_idle: bool) -> None:
         while not self._stopped.is_set():
-            if self._step():
-                continue
-            if self._reading.busy:
-                _ = self._land(WAIT_SECONDS)
+            stepped = self._step()
+            if stepped or self._reading.busy:
+                self._idle = _Idle()
+                if not stepped:
+                    _ = self._land(WAIT_SECONDS)
             elif until_idle:
                 return
             else:
+                self._rest()
                 _ = self._obey(self._inbox.take(WAIT_SECONDS))
+
+    def _rest(self) -> None:
+        if self._idle.released:
+            return
+        now = self._clock()
+        if self._idle.since is None:
+            self._idle.since = now
+        elif now - self._idle.since >= self._idle_after:
+            self._reader.release()
+            self._idle.released = True
 
     def abandon(self, problem: str) -> None:
         self._reading.drop(None)
@@ -94,10 +127,10 @@ class Pipeline:
         except ReaderError as error:
             _ = self._desk.stop(None, f"was not read: {error.__cause__ or error}")
             raise
-        for phase in self._reading.phases():
+        report = self._reading.report()
+        for phase in report.phases:
             self._notify(Phased(phase))
-        for work, text in landed or ():
-            self._desk.record(work.job, work.index, text)
+        self._desk.landed(landed or (), report.underway)
         return landed is not None
 
     def _feed(self) -> bool:

@@ -65,12 +65,24 @@ class Finished:
 
 
 @dataclass(frozen=True, slots=True)
+class Underway:
+    run: int
+    source: Path
+    pages: int
+
+
+@dataclass(frozen=True, slots=True)
 class Phased:
     phase: Phase
 
 
 @dataclass(frozen=True, slots=True)
 class Loading:
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
+class Released:
     model: str
 
 
@@ -92,7 +104,9 @@ type Event = (
     | Failed
     | Cancelled
     | Finished
+    | Underway
     | Phased
     | Loading
     | Loaded
+    | Released
 )

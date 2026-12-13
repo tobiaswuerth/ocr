@@ -14,6 +14,10 @@ from ocrlayer.inference.plan import Budget, Layout, Machine
 from ocrlayer.inference.slots import Spans
 
 MARGIN = 2**29
+# The model leaves one part in this many of the GPU's memory to the display and other programs: on a fuller GPU
+# Windows moves memory out to the RAM, which slowed reading 25-fold on a 24 GB GPU at 97% use (at 78% and at 89%, it
+# read at full speed).
+SPARED = 6
 
 
 def graphed(step: Callable[[], None]) -> Callable[[], None]:
@@ -64,8 +68,8 @@ def _workspace(layout: Layout, machine: Machine, blank: Image.Image) -> int:
 
 def _free(_layout: Layout, machine: Machine) -> int:
     machine.emptied()
-    free, _ = machine.memory()
-    return free
+    free, total = machine.memory()
+    return max(0, free - total // SPARED)
 
 
 CUDA_BUDGET = Budget(_workspace, _free)

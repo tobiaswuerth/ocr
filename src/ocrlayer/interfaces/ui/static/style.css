@@ -84,6 +84,17 @@ h1 {
   white-space: nowrap;
 }
 
+body[data-state="starting"] .status,
+body[data-state="starting"] .empty {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.4;
+  }
+}
+
 select {
   padding: 3px 8px;
   border: 1px solid var(--line);
@@ -224,7 +235,9 @@ body.over .lead .ready {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.over .drop .icon {
+  body.over .drop .icon,
+  body[data-state="starting"] .status,
+  body[data-state="starting"] .empty {
     animation: none;
   }
 }

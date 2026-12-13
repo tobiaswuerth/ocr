@@ -10,9 +10,20 @@ MOST_ROWS = 200
 MOST_TITLE_PATHS = 3
 MINUTE = 60
 ROUNDING_SECONDS = 10
-FEWEST_PACED = 2
 EMPTY = '<p class="empty">Nothing read yet. Drop a PDF or a folder above.</p>'
 LOOKING = "looking for PDFs…"
+WAITING, BUSY = "waiting", "busy"
+# A file opened, whose pages wait for the reader while it reads others.
+AWAITED = "waiting"
+NONE_FOLDED: frozenset[int] = frozenset()
+TOOLS = (
+    '<div class="tools"><button class="clear" type="button" data-clear="done"{}>Remove done</button>'
+    '<button class="clear" type="button" data-clear="all" title="Cancel the runs still going and remove every run">'
+    "Remove all</button></div>"
+)
+FOLD = '<button class="toggle" type="button" data-collapse="{}" aria-expanded="true" title="Hide the files">▾</button>'
+UNFOLD = '<button class="toggle" type="button" data-expand="{}" aria-expanded="false" title="Show the files">▸</button>'
+REMOVE = '<button class="remove" type="button" data-remove="{}" title="Remove from the list">&times;</button>'
 NO_PDFS = "no PDFs found"
 WORKING = frozenset({Status.READING, Status.WRITING})
 DEVICE_NAMES = MappingProxyType({"cuda": "GPU (CUDA)", "mps": "GPU (Apple)", "cpu": "CPU"})
@@ -22,9 +33,14 @@ def _share(done: int, total: int) -> float:
     return 100 * done / total if total else 100.0
 
 
-def _bar(done: int, total: int, *, waiting: bool) -> str:
-    kind = "bar waiting" if waiting else "bar"
-    share = _share(done, total)
+def _look(phase: str, read: int, underway: int) -> str:
+    if phase != Phase.READING:
+        return WAITING
+    return BUSY if not read and underway else ""
+
+
+def _bar(done: int, total: int, look: str) -> str:
+    share, kind = _share(done, total), f"bar {look}" if look else "bar"
     return (
         f'<div class="{kind}" role="progressbar" aria-valuenow="{share:.0f}" aria-valuemin="0" aria-valuemax="100">'
         f'<span style="width:{share:.1f}%"></span></div>'
@@ -48,8 +64,10 @@ def _title(run: RunRow) -> str:
 def _detail(row: FileRow) -> str:
     match row.status:
         case Status.READING:
-            return f"{row.read}/{row.reading} pages read" + (
-                f" · {row.pages - row.reading} with text already" if row.pages > row.reading else ""
+            return (
+                f"{row.read}/{row.reading} pages read"
+                + (f" · {row.underway} being read" if row.underway else "")
+                + (f" · {row.pages - row.reading} with text already" if row.pages > row.reading else "")
             )
         case Status.WRITING:
             return f"→ {output_of(row.path).name}"
@@ -68,13 +86,16 @@ def _waiting(row: FileRow, phase: str) -> str:
 
 
 def _pill(row: FileRow, phase: str) -> str:
+    if row.status is Status.READING and phase == Phase.READING and not (row.read or row.underway):
+        return f'<span class="pill {Status.QUEUED}">{AWAITED}</span>'
     said = phase if row.status is Status.READING else row.status
     return f'<span class="pill {row.status}{_waiting(row, phase)}">{said}</span>'
 
 
 def _file(row: FileRow, phase: str) -> str:
     waiting = _waiting(row, phase)
-    bar = _bar(row.read, row.reading, waiting=bool(waiting)) if row.status in WORKING else ""
+    look = _look(phase, row.read, row.underway) if row.status is Status.READING else ""
+    bar = _bar(row.read, row.reading, look) if row.status in WORKING else ""
     return (
         f'<li class="file {row.status}{waiting}" title="{escape(str(row.path))}">'
         f'<span class="name">{escape(row.path.name)}</span>'
@@ -91,18 +112,19 @@ def _pages_left(run: RunRow) -> float:
 
 
 def _pace(run: RunRow) -> str:
-    if run.finished or run.began is None or run.paced < FEWEST_PACED or run.latest <= run.began:
+    # From when the run began reading: pages read side by side end in bursts, which a pace between pages overstates.
+    if run.finished or run.began is None or run.latest <= run.began:
         return ""
-    per_second = (run.paced - 1) / (run.latest - run.began)
-    return f" · {round(per_second * MINUTE, 1):g} pages/min · {left(_pages_left(run) / per_second)}"
+    per_second, rest = run.paced / (run.latest - run.began), _pages_left(run)
+    return f" · {round(per_second * MINUTE, 1):g} pages/min" + (f" · {left(rest / per_second)}" if rest else "")
 
 
 def _run_bar(run: RunRow, phase: str) -> str:
     read, reading = run.pages
-    waiting = phase != Phase.READING
     if reading:
-        return _bar(read, reading, waiting=waiting)
-    return _bar(run.ended, len(run.files), waiting=waiting) if run.files else _bar(0, 1, waiting=waiting)
+        return _bar(read, reading, _look(phase, read, sum(row.underway for row in run.files.values())))
+    look = _look(phase, 1, 0)
+    return _bar(run.ended, len(run.files), look) if run.files else _bar(0, 1, look)
 
 
 def _counts(run: RunRow) -> str:
@@ -122,7 +144,9 @@ def _counts(run: RunRow) -> str:
 
 
 def _cancel(run: RunRow) -> str:
-    return "" if run.finished else f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
+    if run.finished:
+        return REMOVE.format(run.number)
+    return f'<button class="cancel" type="button" data-cancel="{run.number}">Cancel</button>'
 
 
 def _bar_of(run: RunRow, phase: str) -> str:
@@ -140,27 +164,31 @@ def _single(run: RunRow, row: FileRow, phase: str) -> str:
     )
 
 
-def _many(run: RunRow, phase: str) -> str:
+def _many(run: RunRow, phase: str, folded: frozenset[int]) -> str:
     rows = list(run.files.values())
     shown = "".join(_file(row, phase) for row in rows[:MOST_ROWS])
     hidden = f'<li class="more">and {len(rows) - MOST_ROWS} more files</li>' if len(rows) > MOST_ROWS else ""
-    listed = f"<ul>{shown}{hidden}</ul>" if rows else ""
+    fold = (UNFOLD if run.number in folded else FOLD).format(run.number) if rows else ""
+    listed = f"<ul>{shown}{hidden}</ul>" if rows and run.number not in folded else ""
     state = "finished" if run.finished else "active"
     return (
-        f'<section class="run {state}"><header><h2>{escape(_title(run))}</h2>'
+        f'<section class="run {state}"><header>{fold}<h2>{escape(_title(run))}</h2>'
         f'<span class="count">{_counts(run)}</span>{_cancel(run)}</header>{_bar_of(run, phase)}{listed}</section>'
     )
 
 
-def _run(run: RunRow, phase: str) -> str:
+def _run(run: RunRow, phase: str, folded: frozenset[int]) -> str:
     rows = list(run.files.values())
     if len(rows) == 1 and run.paths == (rows[0].path,):
         return _single(run, rows[0], phase)
-    return _many(run, phase)
+    return _many(run, phase, folded)
 
 
-def runs_html(snapshot: Snapshot) -> str:
-    return "".join(_run(run, snapshot.phase) for run in snapshot.runs) or EMPTY
+def runs_html(snapshot: Snapshot, folded: frozenset[int] = NONE_FOLDED) -> str:
+    if not snapshot.runs:
+        return EMPTY
+    tools = TOOLS.format("" if any(run.finished for run in snapshot.runs) else " disabled")
+    return tools + "".join(_run(run, snapshot.phase, folded) for run in snapshot.runs)
 
 
 def busy(snapshot: Snapshot) -> bool:

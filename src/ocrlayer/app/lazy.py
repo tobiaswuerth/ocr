@@ -1,12 +1,11 @@
-import gc
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import final
 
-from ocrlayer.app.events import Event, Loaded, Loading
-from ocrlayer.app.ports import Pages, Reader
+from ocrlayer.app.events import Event, Loaded, Loading, Released
+from ocrlayer.app.ports import Closable, Pages
 from ocrlayer.core.settings import Settings
 
 FIRST_BATCH = 1
@@ -22,15 +21,15 @@ class LazyReader:
         self,
         model: str,
         longest: int,
-        load: Callable[[Settings], Reader],
+        load: Callable[[Settings], Closable],
         notify: Callable[[Event], None],
         settings: Settings,
     ) -> None:
         self.model, self.longest, self._load, self._notify, self._settings = model, longest, load, notify, settings
-        self._loaded: Reader | None = None
+        self._loaded: Closable | None = None
         self._lock = threading.Lock()
 
-    def _reader(self) -> Reader:
+    def _reader(self) -> Closable:
         with self._lock:
             loaded, settings = self._loaded, self._settings
         if loaded is not None:
@@ -47,13 +46,19 @@ class LazyReader:
     def use(self, device: str) -> None:
         with self._lock:
             self._settings = replace(self._settings, device=device)
-            stale = self._loaded is not None and self._loaded.device != device
-            if stale:
+            stale = self._loaded if self._loaded is not None and self._loaded.device != device else None
+            if stale is not None:
                 self._loaded = None
-        if stale:
-            # A model's engine refers to itself, so only the cyclic collector frees its memory, and soon is not enough:
-            # the next model may load onto the same GPU.
-            _ = gc.collect()
+        if stale is not None:
+            stale.close()
+
+    def release(self) -> None:
+        """Lets the model go, to free its memory; the next read loads it again. Called only between reads."""
+        with self._lock:
+            held, self._loaded = self._loaded, None
+        if held is not None:
+            held.close()
+            self._notify(Released(self.model))
 
     @property
     def device(self) -> str:

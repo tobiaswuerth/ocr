@@ -15,7 +15,7 @@ COMPILE_SECONDS = 35.0
 CPU_SLOTS = 2
 MPS_RESERVE = 4 * GIB
 TOO_LITTLE_MEMORY = (
-    "the GPU has {:.1f} GiB free, too little to read a page: close other programs using it or pass --device cpu"
+    "the GPU has {:.1f} GiB to spare, too little to read a page: close other programs using it or pass --device cpu"
 )
 
 

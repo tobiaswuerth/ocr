@@ -1,7 +1,10 @@
 import queue
 import threading
-from collections import deque
+from collections import Counter, deque
+from collections.abc import Mapping
 from concurrent import futures
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import final
 
 from PIL import Image
@@ -15,6 +18,12 @@ from ocrlayer.core.phases import Phase
 LOOKAHEAD_BATCHES = 2
 FAILED = "the OCR model failed: {}"
 STOPPED_EARLY = "the OCR model stopped before reading every page it took"
+
+
+@dataclass(frozen=True, slots=True)
+class Report:
+    phases: tuple[Phase, ...]
+    underway: Mapping[int, int]
 
 
 @final
@@ -61,8 +70,9 @@ class _Queue:
     def expected(self) -> int:
         return self._outlook.expected
 
-    def held(self) -> tuple[int, int]:
-        return len(self._waiting), len(self._taken)
+    def held(self) -> tuple[int, Mapping[int, int]]:
+        with self._lock:
+            return len(self._waiting), MappingProxyType(Counter(work.job for work in self._taken.values()))
 
     def put(self, work: Work) -> None:
         with self._lock:
@@ -121,9 +131,10 @@ class Reading:
         worker = self._worker
         return self._out > 0 or (worker is not None and not worker.done())
 
-    def phases(self) -> list[Phase]:
+    def report(self) -> Report:
         told = self._queue.told
-        return [told.get_nowait() for _ in range(told.qsize())]
+        _, underway = self._queue.held()
+        return Report(tuple(told.get_nowait() for _ in range(told.qsize())), underway)
 
     def has_room(self) -> bool:
         waiting, _ = self._queue.held()

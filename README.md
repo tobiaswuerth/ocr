@@ -15,7 +15,7 @@ searchable text layer: tables as Markdown, formulas as LaTeX, figures described 
 order. The page images stay exactly as they were, so the PDF still bundles every figure while ChatGPT, Claude,
 RAG pipelines and Ctrl+F read its text.
 
-![The ocr-layers dashboard: three runs, one being read with its pace and the time left](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
+![The ocr-layers dashboard: a folder of lecture notes being read with its pace and the time left, one file waiting, one done, one skipped and one failed, a folded folder and a finished file](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
 
 - **Local and private**: no cloud, no API key. The model ([LightOnOCR-3-1B](https://huggingface.co/lightonai/LightOnOCR-3-1B),
   Apache 2.0) downloads once and runs offline after that.
@@ -52,8 +52,11 @@ ocr-ui                          # the dashboard: drop files and folders onto it
 
 A file that already has an `_OCR` sibling is skipped, and `_OCR` files are never read again, so running ocr
 over the same folder twice only reads what is new. Options: `--device cpu|cuda|mps` (default: the fastest there
-is) and `--batch N` (default: as many pages as the GPU's free memory holds, at most 64; ocr measures this each
-start).
+is) and `--batch N` (default: as many pages as fit while a sixth of the GPU's memory stays free for other
+programs, at most 64; ocr measures this each start).
+
+The dashboard frees the GPU after 30 seconds without work, and loads the model again, in a few seconds, for the next
+file.
 
 ## What the text layer holds
 
@@ -84,7 +87,9 @@ pdfium, pypdf, pdfminer and MuPDF all extract it in reading order.
 ocr-layers reads pages with an engine of its own on top of transformers:
 
 - **Calibrated to the machine**: at start it measures the GPU's free memory and the memory a page needs, and reads as
-  many pages at once as fit. On an Apple GPU it sizes itself by the memory macOS allows it; on the CPU it reads two.
+  many pages at once as fit while a sixth of the GPU's memory stays free for the display and other programs: on a
+  fuller GPU, Windows moves memory out to the RAM and reading slows many times over. On an Apple GPU it sizes itself
+  by the memory macOS allows it; on the CPU it reads two.
 - **No waiting for the slowest page**: a page that is done frees its slot for the next one at once, while the PDF
   thread renders pages ahead, so the GPU never idles between pages.
 - **CUDA graphs and flash attention** on NVIDIA GPUs: sixteen decoding steps replay as one graph, and attention reads

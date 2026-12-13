@@ -9,7 +9,7 @@ import pypdfium2 as pdfium
 import pytest
 
 from ocrlayer import PRODUCT, __version__
-from ocrlayer.app.ports import Pages, Reader
+from ocrlayer.app.ports import Closable
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.phases import Phase
 from ocrlayer.core.settings import Settings
@@ -17,7 +17,7 @@ from ocrlayer.inference.reader import MODEL
 from ocrlayer.interfaces.cli import FAILED, INTERRUPTED, OK, USAGE, main
 from ocrlayer.interfaces.terminal import COMPILING, UNCOMPILED
 from ocrlayer.pdf.draft import NOTE_KEY
-from tests.support.fakes import FakeReader
+from tests.support.fakes import FailingReader, FakeReader
 from tests.support.folders import refusing_new_files
 from tests.support.pdfs import BROKEN_SECOND_PAGE, Sheet, pdf_of, scanned
 
@@ -38,10 +38,10 @@ LONG_NATIVE = "A born digital page whose own text is long enough to need no read
 
 @dataclass(slots=True)
 class Loads:
-    reader: Reader
+    reader: Closable
     settings: list[Settings] = field(default_factory=list[Settings])
 
-    def __call__(self, settings: Settings) -> Reader:
+    def __call__(self, settings: Settings) -> Closable:
         self.settings.append(settings)
         return self.reader
 
@@ -53,7 +53,7 @@ class Run:
     loads: Loads
 
 
-def run(*argv: str | Path, reader: Reader | None = None) -> Run:
+def run(*argv: str | Path, reader: Closable | None = None) -> Run:
     loads = Loads(reader or FakeReader(ANSWERS))
     out = io.StringIO()
     code = main([str(each) for each in argv], loads, out)
@@ -160,7 +160,8 @@ def test_unreadable_files_fail_alone_and_the_rest_is_written(tmp_path: Path) -> 
     done = run(tmp_path)
     assert done.code == FAILED
     assert "failed locked.pdf: it is encrypted: remove its encryption first" in done.said
-    assert "failed broken.pdf: it cannot be opened as a PDF" in done.said
+    assert "failed broken.pdf: it cannot be opened as a PDF (unable to find trailer dictionary" in done.said
+    assert str(tmp_path) not in done.said
     assert text_of(tmp_path / "fine_OCR.pdf") == ["Second page text."]
     assert sorted(each.name for each in tmp_path.iterdir()) == ["broken.pdf", "fine.pdf", "fine_OCR.pdf", "locked.pdf"]
 
@@ -204,21 +205,9 @@ def test_the_settings_reach_the_model(tmp_path: Path) -> None:
     assert "loaded lightonai/LightOnOCR-3-1B on fake in 0 s, reading 4 pages at a time" in done.said
 
 
-@dataclass(slots=True)
-class Failing:
-    error: BaseException
-    model: str = "failing"
-    device: str = "fake"
-    longest: int = 200
-    batch: int = 2
-
-    def read(self, _: Pages, /) -> None:
-        raise self.error
-
-
 def test_a_failing_model_stops_the_run_and_writes_nothing(tmp_path: Path) -> None:
     source = scanned(tmp_path / "a.pdf", 40)
-    done = run(source, reader=Failing(RuntimeError("CUDA error: device-side assert")))
+    done = run(source, reader=FailingReader(RuntimeError("CUDA error: device-side assert")))
     assert done.code == FAILED
     assert "failed a.pdf: it was not read: CUDA error: device-side assert" in done.said
     assert done.said.endswith("error: the OCR model failed: CUDA error: device-side assert\n")
@@ -245,7 +234,7 @@ def test_an_interrupted_run_leaves_no_output(tmp_path: Path) -> None:
 
 
 def test_a_model_that_cannot_load_says_why(tmp_path: Path) -> None:
-    def refuse(_: Settings) -> Reader:
+    def refuse(_: Settings) -> Closable:
         message = "PyTorch sees no CUDA GPU"
         raise ReaderError(message)
 

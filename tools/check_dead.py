@@ -1,4 +1,5 @@
 import ast
+import re
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from tools.canonical import aliases, definitions, imports_resolved, unquoted
 from tools.findings import Finding, read, report, sources
 
 SOURCE = "src/ocrlayer"
+DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 SCRIPT = "__main__"
 OVERRIDE = "override"
 PROTOCOLS = frozenset({"typing.Protocol", "typing_extensions.Protocol"})
@@ -96,6 +98,9 @@ def _references(module: str, node: ast.AST, known: _Known) -> Iterator[str]:
                 yield ast.unparse(each)
             case ast.Name(id=name, ctx=ast.Load()):
                 yield f"{module}.{name}"
+            # A definition named by its dotted path, as importlib.import_module and entry points name one.
+            case ast.Constant(value=str(text)) if DOTTED.fullmatch(text):
+                yield text
             case _:
                 pass
 

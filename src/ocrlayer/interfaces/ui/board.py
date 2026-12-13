@@ -16,20 +16,23 @@ from ocrlayer.app.events import (
     Loading,
     PageRead,
     Phased,
+    Released,
     Skipped,
     Started,
     Submitted,
+    Underway,
     Written,
 )
 from ocrlayer.core.phases import Phase
 
-type FileEvent = Found | Started | PageRead | Written | Skipped | Failed | Cancelled
-type RunEvent = Submitted | Finished | Loading | Loaded | Phased
-FILE_EVENTS = (Found, Started, PageRead, Written, Skipped, Failed, Cancelled)
+type FileEvent = Found | Started | PageRead | Underway | Written | Skipped | Failed | Cancelled
+type RunEvent = Submitted | Finished | Loading | Loaded | Phased | Released
+FILE_EVENTS = (Found, Started, PageRead, Underway, Written, Skipped, Failed, Cancelled)
 READY = "Ready"
 COMPILING = "Compiling the model for speed, under a minute…"
 UNCOMPILED = "compiling failed, reading at the usual speed"
 LOADING_MODEL = "loading model"
+UNLOADED = "Ready · model unloaded to free memory; the next file loads it again"
 MOST_RUNS = 30
 
 
@@ -53,6 +56,7 @@ class FileRow:
     pages: int = 0
     reading: int = 0
     read: int = 0
+    underway: int = 0
     note: str = ""
 
 
@@ -73,6 +77,13 @@ class RunRow:
     @property
     def pages(self) -> tuple[int, int]:
         return sum(row.read for row in self.files.values()), sum(row.reading for row in self.files.values())
+
+    def row(self, path: Path) -> FileRow:
+        return self.files.setdefault(path, FileRow(path))
+
+    def pace(self, now: float) -> None:
+        self.latest = now
+        self.paced += 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,21 +111,24 @@ class Board:
             self._status = status
             self._version += 1
 
-    def _row(self, run: int, path: Path) -> FileRow:
-        files = self._runs[run].files
-        return files.setdefault(path, FileRow(path))
-
     def _filed(self, event: FileEvent) -> None:
-        row = self._row(event.run, event.source)
+        run = self._runs.get(event.run)
+        if run is None:
+            return
+        row = run.row(event.source)
         match event:
             case Found():
                 pass
             case Started(pages=pages, reading=reading):
                 row.status, row.pages, row.reading = Status.READING if reading else Status.WRITING, pages, reading
+                if reading and run.began is None:
+                    run.began = self._clock()
             case PageRead(read=read):
                 row.read = read
                 row.status = Status.WRITING if read == row.reading else Status.READING
-                self._paced(self._runs[event.run])
+                run.pace(self._clock())
+            case Underway(pages=pages):
+                row.underway = pages
             case Written(output=output):
                 row.status, row.note = Status.DONE, output.name
             case Skipped(reason=reason):
@@ -128,11 +142,15 @@ class Board:
         match event:
             case Submitted(run=run, paths=paths):
                 self._runs[run] = RunRow(run, paths)
-            case Finished(run=run):
+            case Finished(run=run) if run in self._runs:
                 self._runs[run].finished = True
                 ended = [number for number, each in self._runs.items() if each.finished]
                 for number in ended[:-MOST_RUNS]:
                     del self._runs[number]
+            case Finished():
+                pass
+            case Released():
+                self._status = UNLOADED
             case Loading(model=model):
                 self._status, self._phase = f"Loading {model}…", LOADING_MODEL
             case Loaded(model=model, device=device):
@@ -144,12 +162,6 @@ class Board:
                 self._phase = event.phase
                 self._status = COMPILING if event.phase is Phase.COMPILING else self._ready
 
-    def _paced(self, run: RunRow) -> None:
-        now = self._clock()
-        run.began = now if run.began is None else run.began
-        run.latest = now
-        run.paced += 1
-
     def _apply(self, event: Event) -> None:
         if isinstance(event, FILE_EVENTS):
             self._filed(event)
@@ -160,6 +172,16 @@ class Board:
         with self._lock:
             self._apply(event)
             self._version += 1
+
+    def remove(self, chosen: Callable[[RunRow], bool]) -> list[int]:
+        """Takes the chosen runs off the board, and names those still going for the caller to cancel."""
+        with self._lock:
+            gone = [number for number, run in self._runs.items() if chosen(run)]
+            going = [number for number in gone if not self._runs[number].finished]
+            for number in gone:
+                del self._runs[number]
+            self._version += 1
+        return going
 
     @property
     def version(self) -> int:
