@@ -4,6 +4,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -15,7 +16,7 @@ import webview
 from ocrlayer.app.inbox import Inbox
 from ocrlayer.app.lazy import LazyReader
 from ocrlayer.app.pipeline import Pipeline
-from ocrlayer.app.ports import Reader
+from ocrlayer.app.ports import Closable
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import Devices, Settings
 from ocrlayer.interfaces.ui.board import Board
@@ -31,13 +32,15 @@ SIZE, SMALLEST = (820, 680), (520, 440)
 # first, and the model's parts are imported behind it, from the module and function this names.
 MODEL_PARTS = "ocrlayer.interfaces.ui.model.parts"
 NOT_IMPORTED = "Error: {} (reinstall ocr-layers)"
+# Seconds without work after which the model leaves memory for other programs; reloading takes a few seconds.
+IDLE_SECONDS = 30.0
 
 
 @dataclass(frozen=True, slots=True)
 class Model:
     name: str
     longest: int
-    load: Callable[[Settings], Reader]
+    load: Callable[[Settings], Closable]
     devices: Devices
 
 
@@ -95,6 +98,7 @@ class _Session:
     inbox: Inbox = field(default_factory=Inbox)
     stopped: threading.Event = field(default_factory=threading.Event)
     pipeline: Pipeline | None = None
+    clock: Callable[[], float] = time.perf_counter
 
     def run(self, surface: Surface, model: Callable[[], Model]) -> None:
         dashboard = Dashboard(surface, self.board, self.inbox, self.stopped)
@@ -106,7 +110,7 @@ class _Session:
             self.board.tell(NOT_IMPORTED.format(error))
         else:
             reader = LazyReader(found.name, found.longest, found.load, self.inbox.tell, Settings())
-            pipeline = Pipeline(reader, self.board, self.inbox)
+            pipeline = Pipeline(reader, self.board, self.inbox, IDLE_SECONDS, self.clock)
             self.pipeline = pipeline
             serving = threading.Thread(
                 target=_serve, args=(pipeline, self.board, self.stopped), name="ocrlayer-pipeline", daemon=True
@@ -125,9 +129,10 @@ def main(
     gui: Gui = WEBVIEW,
     process: Process = PROCESS,
     model: Callable[[], Model] = imported,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> int:
     _ = process.kill_on_interrupt()
-    session = _Session()
+    session = _Session(clock=clock)
     surface = cast("Surface", gui.window(TITLE, str(PAGE)))
     try:
         _ = gui.start(partial(session.run, surface, model))

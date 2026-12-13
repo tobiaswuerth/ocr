@@ -30,6 +30,10 @@ class FakeReader:
     longest: int = 200
     reads: list[int] = field(default_factory=list[int])
     phases: tuple[Phase, ...] = ()
+    closed: bool = False
+
+    def close(self) -> None:
+        self.closed = True
 
     def _answer(self, image: Image.Image) -> str:
         shade = shade_of(image)
@@ -45,6 +49,21 @@ class FakeReader:
             pages.give(key, self._answer(image))
             count += 1
         self.reads.append(count)
+
+
+@dataclass(slots=True)
+class FailingReader:
+    error: BaseException
+    model: str = "failing"
+    device: str = "fake"
+    longest: int = 200
+    batch: int = 2
+
+    def read(self, _: Pages, /) -> None:
+        raise self.error
+
+    def close(self) -> None:
+        pass
 
 
 @dataclass(slots=True)

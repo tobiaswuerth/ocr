@@ -55,6 +55,9 @@ over the same folder twice only reads what is new. Options: `--device cpu|cuda|m
 is) and `--batch N` (default: as many pages as fit while a sixth of the GPU's memory stays free for other
 programs, at most 64; ocr measures this each start).
 
+The dashboard frees the GPU after 30 seconds without work, and loads the model again, in a few seconds, for the next
+file.
+
 ## What the text layer holds
 
 | On the page                | In the text layer                                                  |

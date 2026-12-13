@@ -16,6 +16,7 @@ from ocrlayer.app.events import (
     Loading,
     PageRead,
     Phased,
+    Released,
     Skipped,
     Started,
     Submitted,
@@ -25,12 +26,13 @@ from ocrlayer.app.events import (
 from ocrlayer.core.phases import Phase
 
 type FileEvent = Found | Started | PageRead | Underway | Written | Skipped | Failed | Cancelled
-type RunEvent = Submitted | Finished | Loading | Loaded | Phased
+type RunEvent = Submitted | Finished | Loading | Loaded | Phased | Released
 FILE_EVENTS = (Found, Started, PageRead, Underway, Written, Skipped, Failed, Cancelled)
 READY = "Ready"
 COMPILING = "Compiling the model for speed, under a minute…"
 UNCOMPILED = "compiling failed, reading at the usual speed"
 LOADING_MODEL = "loading model"
+UNLOADED = "Ready · model unloaded to free memory; the next file loads it again"
 MOST_RUNS = 30
 
 
@@ -147,6 +149,8 @@ class Board:
                     del self._runs[number]
             case Finished():
                 pass
+            case Released():
+                self._status = UNLOADED
             case Loading(model=model):
                 self._status, self._phase = f"Loading {model}…", LOADING_MODEL
             case Loaded(model=model, device=device):

@@ -9,6 +9,7 @@ from ocrlayer.app.events import (
     Loading,
     PageRead,
     Phased,
+    Released,
     Skipped,
     Started,
     Submitted,
@@ -16,7 +17,7 @@ from ocrlayer.app.events import (
     Written,
 )
 from ocrlayer.core.phases import Phase
-from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, UNCOMPILED, Board, Status
+from ocrlayer.interfaces.ui.board import COMPILING, MOST_RUNS, UNCOMPILED, UNLOADED, Board, Status
 from ocrlayer.interfaces.ui.view import runs_html
 from tests.support.ui import board_after
 
@@ -156,3 +157,10 @@ def test_removing_the_finished_runs_keeps_those_still_going() -> None:
 def test_events_of_a_run_the_board_never_held_are_ignored() -> None:
     board = board_after(Found(9, BOOK), PageRead(9, BOOK, 1), Finished(9))
     assert board.snapshot().runs == ()
+
+
+def test_a_model_let_go_while_idle_is_said_until_the_next_one_loads() -> None:
+    board = board_after(Loading("m"), Loaded("m", "cuda", 4, 1.0), Released("m"))
+    assert board.snapshot().status == UNLOADED
+    board(Loading("m"))
+    assert board.snapshot().status == "Loading m…"

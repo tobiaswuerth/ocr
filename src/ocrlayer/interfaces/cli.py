@@ -10,7 +10,7 @@ from ocrlayer import PRODUCT, __version__
 from ocrlayer.app.inbox import Inbox
 from ocrlayer.app.lazy import LazyReader
 from ocrlayer.app.pipeline import Pipeline
-from ocrlayer.app.ports import Reader
+from ocrlayer.app.ports import Closable
 from ocrlayer.core.errors import ReaderError
 from ocrlayer.core.settings import AUTO, Settings
 from ocrlayer.inference.reader import DEVICES, LONGEST, MODEL, loaded
@@ -50,7 +50,7 @@ def parser() -> argparse.ArgumentParser:
 
 def main(
     argv: Sequence[str] | None = None,
-    load: Callable[[Settings], Reader] = loaded,
+    load: Callable[[Settings], Closable] = loaded,
     out: TextIO = sys.stdout,
     quit_now: Callable[[int], None] = os._exit,
 ) -> int:

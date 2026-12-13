@@ -29,6 +29,10 @@ DEVICES = (CUDA, MPS, CPU)
 MOST_SLOTS = 64
 KERNELS: MappingProxyType[str, Kernel] = MappingProxyType({CUDA: flash})
 RUNNERS: MappingProxyType[str, Runner] = MappingProxyType({CUDA: GRAPHED})
+# What hands a closed model's memory back to the driver, which PyTorch otherwise keeps for its own next use.
+FREES: MappingProxyType[str, Callable[[], None]] = MappingProxyType(
+    {CUDA: torch.cuda.empty_cache, MPS: torch.mps.empty_cache}
+)
 FASTER_RUNNERS: MappingProxyType[str, Runner | None] = MappingProxyType({CUDA: FASTER})
 BUDGETS = MappingProxyType({CUDA: CUDA_BUDGET, MPS: MPS_BUDGET, CPU: CPU_BUDGET})
 UNAVAILABLE = MappingProxyType(
@@ -70,6 +74,10 @@ MACHINE = Machine(
 )
 
 
+def _nothing() -> None:
+    pass
+
+
 def device_of(asked: str, machine: Machine) -> str:
     if asked == AUTO:
         return CUDA if machine.cuda() else MPS if machine.mps() else CPU
@@ -88,7 +96,7 @@ def within_memory[T](work: Callable[[], T]) -> T:
 
 @final
 class LightOnReader:
-    __slots__ = ("_clock", "_engine", "_faster", "batch", "device")
+    __slots__ = ("_clock", "_engine", "_faster", "_free", "batch", "device")
 
     model = f"{MODEL}@{REVISION[:8]}"
     longest = LONGEST
@@ -98,9 +106,14 @@ class LightOnReader:
     ) -> None:
         self._engine, self.device, self.batch = engine, device, engine.count
         self._faster, self._clock = faster, clock
+        self._free = FREES.get(device, _nothing)
 
     def read(self, pages: Pages, /) -> None:
         within_memory(lambda: self._serve(pages))
+
+    def close(self) -> None:
+        del self._engine  # with its weights, caches and CUDA graphs
+        self._free()
 
     def _serve(self, pages: Pages) -> None:
         engine = self._engine

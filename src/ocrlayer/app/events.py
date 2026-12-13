@@ -82,6 +82,11 @@ class Loading:
 
 
 @dataclass(frozen=True, slots=True)
+class Released:
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
 class Loaded:
     model: str
     device: str
@@ -103,4 +108,5 @@ type Event = (
     | Phased
     | Loading
     | Loaded
+    | Released
 )

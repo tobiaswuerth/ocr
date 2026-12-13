@@ -149,3 +149,10 @@ def test_a_compile_that_fails_reads_on_uncompiled_says_so_and_is_not_tried_again
     assert pages.told == [Phase.COMPILING, Phase.UNCOMPILED]
     assert again.told == []
     assert "no C compiler" in caplog.text
+
+
+def test_a_closed_reader_lets_its_engine_go(tiny: Path) -> None:
+    reader = LightOnReader(layout(tiny, None).engine(2, EAGER), "cpu", None)
+    reader.close()
+    with pytest.raises(AttributeError):
+        reader.read(ListPages([]))

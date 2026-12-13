@@ -54,6 +54,14 @@ def test_the_model_leaves_a_sixth_of_the_gpu_free_for_the_display_and_other_prog
     assert (room, crowded) == (16 * GIB, 0)
 
 
+def test_a_closed_reader_hands_its_gpu_memory_back() -> None:
+    before = torch.cuda.memory_reserved()
+    reader = loaded(Settings(batch=2))
+    assert torch.cuda.memory_reserved() > before
+    reader.close()
+    assert torch.cuda.memory_reserved() <= before
+
+
 def typed_page() -> Image.Image:
     page = Image.new("RGB", (LONGEST * 3 // 4, LONGEST), "white")
     draw, font = ImageDraw.Draw(page), ImageFont.load_default(size=36)
