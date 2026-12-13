@@ -1,14 +1,21 @@
-# ocr-layers
+![ocr-layers: a scanned page passes a scan line and comes out with a text layer that AI agents can read](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/header.svg)
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/header.svg" alt="OCR: scanned PDFs, readable by AI agents" width="100%" />
-</p>
+# ocr-layers: local OCR for AI agents
 
-**Local OCR that makes PDFs readable for AI agents.** ocr-layers reads scanned PDFs, whole books included, with a
+[![CI](https://github.com/tobiaswuerth/ocr/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tobiaswuerth/ocr/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ocr-layers)](https://pypi.org/project/ocr-layers/)
+[![Python](https://img.shields.io/pypi/pyversions/ocr-layers?logo=python&logoColor=white)](https://pypi.org/project/ocr-layers/)
+[![Downloads](https://img.shields.io/pypi/dm/ocr-layers)](https://pypistats.org/packages/ocr-layers)
+[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/tobiaswuerth/ocr/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/tobiaswuerth/ocr)](https://github.com/tobiaswuerth/ocr/blob/main/LICENSE)
+
+**Scanned PDFs, readable by AI agents.** ocr-layers reads scanned PDFs, whole books included, with a
 state-of-the-art vision-language OCR model running on your own GPU or CPU, and writes a copy with a clean,
 searchable text layer: tables as Markdown, formulas as LaTeX, figures described in words, everything in reading
 order. The page images stay exactly as they were, so the PDF still bundles every figure while ChatGPT, Claude,
 RAG pipelines and Ctrl+F read its text.
+
+![The ocr-layers dashboard: three runs, one being read with its pace and the time left](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
 
 - **Local and private**: no cloud, no API key. The model ([LightOnOCR-3-1B](https://huggingface.co/lightonai/LightOnOCR-3-1B),
   Apache 2.0) downloads once and runs offline after that.
@@ -17,7 +24,8 @@ RAG pipelines and Ctrl+F read its text.
 - **Keeps what is already good**: real text in born-digital PDFs is kept as it is; OCR only adds what is missing.
 - **Simple**: a command line tool and a small drag-and-drop dashboard. Each `X.pdf` gets an `X_OCR.pdf` next to it.
 
-![The ocr-layers dashboard](https://raw.githubusercontent.com/tobiaswuerth/ocr/main/docs/dashboard.png)
+ocr-layers adds a text layer and nothing else: the source file and its page images stay as they were, and it reads
+PDFs only, not loose images or Word files.
 
 ## Install
 

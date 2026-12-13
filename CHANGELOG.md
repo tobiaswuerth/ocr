@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Changed
+
+- The README opens with the header, a title and badges for CI, PyPI, the Python versions, downloads, coverage and
+  the license.
+- The package is built with hatchling 1.33.0 and carries core metadata 2.5.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
@@ -23,5 +31,6 @@ versions follow [Semantic Versioning](https://semver.org/).
   would save more time than compiling costs (Triton comes with `triton-windows` on Windows).
 - Type information for the `ocrlayer` package (`py.typed`).
 
-[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/ocr/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/tobiaswuerth/ocr/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/tobiaswuerth/ocr/releases/tag/v0.1.0
