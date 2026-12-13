@@ -160,7 +160,8 @@ def test_unreadable_files_fail_alone_and_the_rest_is_written(tmp_path: Path) -> 
     done = run(tmp_path)
     assert done.code == FAILED
     assert "failed locked.pdf: it is encrypted: remove its encryption first" in done.said
-    assert "failed broken.pdf: it cannot be opened as a PDF" in done.said
+    assert "failed broken.pdf: it cannot be opened as a PDF (unable to find trailer dictionary" in done.said
+    assert str(tmp_path) not in done.said
     assert text_of(tmp_path / "fine_OCR.pdf") == ["Second page text."]
     assert sorted(each.name for each in tmp_path.iterdir()) == ["broken.pdf", "fine.pdf", "fine_OCR.pdf", "locked.pdf"]
 
